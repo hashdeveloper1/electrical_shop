@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ══════════════════════════════════════════════
+         PRODUCT — TREE VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_product_tree" model="ir.ui.view">
+        <field name="name">es.product.tree</field>
+        <field name="model">es.product</field>
+        <field name="arch" type="xml">
+            <tree class="text-center">
+                <field name="code" string="الكود"/>
+                <field name="name" string="اسم المنتج"/>
+                <field name="barcode" string="الباركود"/>
+                <field name="brand" string="الماركة" optional="show"/>
+                <field name="category" string="الفئة" optional="show"/>
+                <field name="cost_price" string="سعر التكلفة (AVCO)"/>
+                <field name="sale_price" string="سعر البيع"/>
+                <field name="total_qty" string="إجمالي المخزون"
+                    decoration-danger="total_qty == 0"
+                    decoration-warning="total_qty &gt; 0 and total_qty &lt; 5"
+                    decoration-success="total_qty &gt;= 5"
+                />
+                <field name="priority" widget="priority" string="تصنيف"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         PRODUCT — KANBAN VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_product_kanban" model="ir.ui.view">
+        <field name="name">es.product.kanban</field>
+        <field name="model">es.product</field>
+        <field name="arch" type="xml">
+            <kanban class="o_kanban_mobile">
+                <field name="id"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="brand"/>
+                <field name="barcode"/>
+                <field name="sale_price"/>
+                <field name="cost_price"/>
+                <field name="total_qty"/>
+                <field name="image"/>
+                <field name="priority"/>
+                <templates>
+                    <t t-name="kanban-box">
+                        <div class="oe_kanban_card oe_kanban_global_click p-2">
+                            <div class="row no-gutters">
+                                <div class="col-3 text-center">
+                                    <img t-if="record.image.raw_value"
+                                        t-att-src="kanban_image('es.product','image',record.id.raw_value)"
+                                        alt="product" class="img-fluid rounded"
+                                        style="max-height:60px; object-fit:cover;"
+                                    />
+                                    <div t-if="!record.image.raw_value"
+                                        class="bg-light rounded d-flex align-items-center justify-content-center"
+                                        style="height:60px;">
+                                        <i class="fa fa-bolt fa-2x text-warning"/>
+                                    </div>
+                                </div>
+                                <div class="col-9 ps-2">
+                                    <strong class="o_kanban_record_title">
+                                        <t t-esc="record.name.value"/>
+                                    </strong>
+                                    <div class="text-muted" style="font-size:11px;">
+                                        <t t-esc="record.brand.value"/>
+                                        <t t-if="record.barcode.value">
+                                            | <t t-esc="record.barcode.value"/>
+                                        </t>
+                                    </div>
+                                    <div class="mt-1">
+                                        <span class="badge bg-success text-white me-1">
+                                            بيع: <t t-esc="record.sale_price.value"/> ج.م
+                                        </span>
+                                        <span t-attf-class="badge #{record.total_qty.raw_value == 0 ? 'bg-danger' : record.total_qty.raw_value &lt; 5 ? 'bg-warning' : 'bg-info'} text-white">
+                                            متاح: <t t-esc="record.total_qty.value"/>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         PRODUCT — FORM VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_product_form" model="ir.ui.view">
+        <field name="name">es.product.form</field>
+        <field name="model">es.product</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_print_barcode" type="object"
+                        string="🏷️ طباعة لاصقة الباركود" class="btn-primary"/>
+                </header>
+
+                <sheet>
+                    <field name="image" widget="image"
+                        class="oe_avatar"
+                        options="{'preview_image': 'image', 'size': [90,90]}"/>
+
+                    <div class="oe_title">
+                        <h1>
+                            <div class="d-flex">
+                                <field name="priority" widget="priority" class="me-3"/>
+                                <field class="text-break" name="name" placeholder="اسم الجهاز أو المنتج..."/>
+                            </div>
+                        </h1>
+                    </div>
+
+                    <group>
+                        <group string="بيانات المنتج">
+                            <field name="code" string="الكود التلقائي" readonly="1"/>
+                            <field name="barcode" string="الباركود الدولي / المحلي"/>
+                            <field name="brand" string="الماركة / البراند"/>
+                            <field name="category" string="الفئة"/>
+                            <field name="active" string="نشط"/>
+                        </group>
+                        <group string="الأسعار والمخزون">
+                            <field name="cost_price" string="سعر التكلفة (AVCO)" readonly="1"/>
+                            <field name="sale_price" string="سعر البيع للجمهور"/>
+                            <field name="total_qty" string="إجمالي الرصيد (كل الفروع والمخازن)"
+                                readonly="1"
+                                decoration-danger="total_qty == 0"
+                                decoration-warning="total_qty &gt; 0 and total_qty &lt; 5"
+                                decoration-success="total_qty &gt;= 5"
+                                class="font-weight-bold"
+                            />
+                        </group>
+                    </group>
+
+                    <field name="note" placeholder="ملاحظات ومواصفات الجهاز..."/>
+
+                    <notebook>
+                        <page string="أرصدة المخزون حسب الموقع" name="stock">
+                            <field name="stock_line_ids" readonly="1">
+                                <tree>
+                                    <field name="product_id" string="اسم المنتج"/>
+                                    <field name="location_id" string="الموقع / الفرع"/>
+                                    <field name="qty" string="الكمية المتوفرة"
+                                        decoration-danger="qty == 0"
+                                        decoration-warning="qty &gt; 0 and qty &lt; 5"
+                                        decoration-success="qty &gt;= 5"
+                                    />
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         PRODUCT — SEARCH VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_product_search" model="ir.ui.view">
+        <field name="name">es.product.search</field>
+        <field name="model">es.product</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="اسم المنتج"/>
+                <field name="barcode" string="الباركود"/>
+                <field name="code" string="الكود"/>
+                <field name="brand" string="الماركة"/>
+                <field name="category" string="الفئة"/>
+                <separator/>
+                <filter name="filter_out_of_stock" string="نفدت الكمية"
+                    domain="[('total_qty','=',0)]"/>
+                <filter name="filter_low_stock" string="كمية منخفضة (أقل من 5)"
+                    domain="[('total_qty','&gt;',0),('total_qty','&lt;',5)]"/>
+                <filter name="filter_favorite" string="مميز"
+                    domain="[('priority','=','1')]"/>
+                <filter name="filter_active" string="نشط" domain="[('active','=',True)]"/>
+                <group expand="0" string="تجميع بـ">
+                    <filter name="group_brand" string="الماركة"
+                        context="{'group_by':'brand'}"/>
+                    <filter name="group_category" string="الفئة"
+                        context="{'group_by':'category'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         es.stock.line — TREE VIEW (Inventory Ledger)
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_stock_line_tree" model="ir.ui.view">
+        <field name="name">es.stock.line.tree</field>
+        <field name="model">es.stock.line</field>
+        <field name="arch" type="xml">
+            <tree string="أرصدة المخزون التفصيلية" create="false" delete="false" edit="false">
+                <field name="product_id" string="اسم المنتج"/>
+                <field name="location_id" string="الموقع / الفرع"/>
+                <field name="qty" string="الكمية المتوفرة"
+                    decoration-danger="qty == 0"
+                    decoration-warning="qty &gt; 0 and qty &lt; 5"
+                    decoration-success="qty &gt;= 5"
+                />
+            </tree>
+        </field>
+    </record>
+
+    <!-- es.stock.line — SEARCH VIEW -->
+    <record id="view_es_stock_line_search" model="ir.ui.view">
+        <field name="name">es.stock.line.search</field>
+        <field name="model">es.stock.line</field>
+        <field name="arch" type="xml">
+            <search string="بحث في أرصدة المخزون">
+                <field name="product_id" string="اسم المنتج"/>
+                <field name="location_id" string="الموقع / الفرع"/>
+                <separator/>
+                <filter name="filter_available" string="متوفر بالمخزن" domain="[('qty', '&gt;', 0)]"/>
+                <filter name="filter_out_of_stock" string="نفدت الكمية" domain="[('qty', '=', 0)]"/>
+                <group expand="0" string="تجميع بـ">
+                    <filter name="group_product" string="المنتج" context="{'group_by': 'product_id'}"/>
+                    <filter name="group_location" string="الموقع / الفرع" context="{'group_by': 'location_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         ACTIONS
+    ══════════════════════════════════════════════ -->
+    <record id="action_es_product" model="ir.actions.act_window">
+        <field name="name">المنتجات والأجهزة</field>
+        <field name="res_model">es.product</field>
+        <field name="view_mode">kanban,tree,form</field>
+        <field name="search_view_id" ref="view_es_product_search"/>
+        <field name="context">{'search_default_filter_active': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                قم بإضافة أول منتج أو جهاز كهربائي جديد!
+            </p>
+            <p>
+                يمكنك تعريف الأصناف، الباركود، أسعار البيع والتكلفة، وتصنيف الأجهزة.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_es_stock_line" model="ir.actions.act_window">
+        <field name="name">أرصدة المخزون بالكامل</field>
+        <field name="res_model">es.stock.line</field>
+        <field name="view_mode">tree</field>
+        <field name="search_view_id" ref="view_es_stock_line_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                لا توجد أرصدة مخزون مسجلة بعد.
+            </p>
+            <p>
+                يتم تحديث أرصدة الفروع والمخازن تلقائياً عند تأكيد فواتير الشراء وعمليات البيع.
+            </p>
+        </field>
+    </record>
+
+</odoo>

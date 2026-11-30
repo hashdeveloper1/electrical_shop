@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ══════════════════════════════════════════════
+         LOCATION — TREE VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_location_tree" model="ir.ui.view">
+        <field name="name">es.location.tree</field>
+        <field name="model">es.location</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name" string="الموقع"/>
+                <field name="location_type" string="النوع"
+                    widget="badge"
+                    decoration-info="location_type == 'branch'"
+                    decoration-warning="location_type == 'warehouse'"
+                />
+                <field name="note" string="ملاحظات" optional="show"/>
+                <field name="active" string="نشط"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         LOCATION — FORM VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_location_form" model="ir.ui.view">
+        <field name="name">es.location.form</field>
+        <field name="model">es.location</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="اسم الموقع..."/></h1>
+                    </div>
+                    <group>
+                        <field name="location_type" string="نوع الموقع"
+                            widget="radio" options="{'horizontal': true}"/>
+                        <field name="active" string="نشط"/>
+                    </group>
+                    <field name="note" placeholder="ملاحظات..."/>
+
+                    <notebook>
+                        <page string="المخزون الحالي" name="stock">
+                            <field name="stock_line_ids" readonly="1">
+                                <tree>
+                                    <field name="product_id" string="المنتج"/>
+                                    <field name="qty" string="الكمية"
+                                        decoration-danger="qty == 0"
+                                        decoration-warning="qty &gt; 0 and qty &lt; 5"
+                                        decoration-success="qty &gt;= 5"
+                                    />
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         STOCK TRANSFER — TREE VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_stock_transfer_tree" model="ir.ui.view">
+        <field name="name">es.stock.transfer.tree</field>
+        <field name="model">es.stock.transfer</field>
+        <field name="arch" type="xml">
+            <tree class="text-center"
+                decoration-success="state == 'done'"
+                decoration-warning="state == 'draft'"
+                decoration-danger="state == 'cancelled'">
+                <field name="name" string="المرجع"/>
+                <field name="from_location_id" string="من"/>
+                <field name="to_location_id" string="إلى"/>
+                <field name="date" string="التاريخ"/>
+                <field name="user_id" string="المسؤول" optional="show"/>
+                <field name="state" string="الحالة"
+                    widget="badge"
+                    decoration-success="state == 'done'"
+                    decoration-warning="state == 'draft'"
+                    decoration-danger="state == 'cancelled'"
+                />
+            </tree>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         STOCK TRANSFER — FORM VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_stock_transfer_form" model="ir.ui.view">
+        <field name="name">es.stock.transfer.form</field>
+        <field name="model">es.stock.transfer</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_confirm" type="object"
+                        string="✅ تأكيد التحويل" class="btn-success"
+                        attrs="{'invisible': [('state','!=','draft')]}"/>
+                    <button name="action_cancel" type="object"
+                        string="إلغاء" class="btn-danger"
+                        attrs="{'invisible': [('state','!=','draft')]}"/>
+                    <button name="action_reset_to_draft" type="object"
+                        string="إعادة إلى مسودة" class="btn-warning"
+                        attrs="{'invisible': [('state','!=','cancelled')]}"/>
+                    <field name="state" widget="statusbar"
+                        statusbar_visible="draft,done,cancelled"/>
+                </header>
+
+                <sheet>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                    </div>
+
+                    <group>
+                        <group string="مصدر ووجهة التحويل">
+                            <field name="from_location_id" string="من الموقع"
+                                options="{'no_create': True}"/>
+                            <field name="to_location_id" string="إلى الموقع"
+                                options="{'no_create': True}"/>
+                        </group>
+                        <group string="بيانات إضافية">
+                            <field name="date" string="تاريخ التحويل"/>
+                            <field name="user_id" string="المسؤول" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <field name="note" placeholder="ملاحظات..."/>
+
+                    <!-- Transfer Lines -->
+                    <field name="line_ids"
+                        attrs="{'readonly': [('state','!=','draft')]}">
+                        <tree editable="bottom">
+                            <field name="product_id" string="المنتج"
+                                options="{'no_create': True, 'no_quick_create': True}"/>
+                            <field name="qty" string="الكمية"/>
+                            <field name="available_qty" string="المتوفر بالمصدر"
+                                readonly="1"
+                                decoration-danger="available_qty == 0"
+                                decoration-warning="available_qty &gt; 0 and available_qty &lt; qty"
+                                decoration-success="available_qty &gt;= qty"
+                            />
+                        </tree>
+                    </field>
+                </sheet>
+
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         STOCK TRANSFER — SEARCH VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_stock_transfer_search" model="ir.ui.view">
+        <field name="name">es.stock.transfer.search</field>
+        <field name="model">es.stock.transfer</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="المرجع"/>
+                <field name="from_location_id" string="من الموقع"/>
+                <field name="to_location_id" string="إلى الموقع"/>
+                <separator/>
+                <filter name="filter_draft" string="مسودة" domain="[('state','=','draft')]"/>
+                <filter name="filter_done" string="تم التحويل" domain="[('state','=','done')]"/>
+                <filter name="filter_cancelled" string="ملغي" domain="[('state','=','cancelled')]"/>
+                <group expand="0" string="تجميع بـ">
+                    <filter name="group_from" string="الموقع المصدر"
+                        context="{'group_by':'from_location_id'}"/>
+                    <filter name="group_to" string="الموقع الوجهة"
+                        context="{'group_by':'to_location_id'}"/>
+                    <filter name="group_state" string="الحالة"
+                        context="{'group_by':'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         ACTIONS
+    ══════════════════════════════════════════════ -->
+    <record id="action_es_location" model="ir.actions.act_window">
+        <field name="name">المواقع</field>
+        <field name="res_model">es.location</field>
+        <field name="view_mode">tree,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                قم بإضافة أول فرع أو مخزن جديد!
+            </p>
+            <p>
+                يمكنك تعريف المعارض والفروع والمستودعات ومتابعة أرصدة كل موقع بدقة.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_es_stock_transfer" model="ir.actions.act_window">
+        <field name="name">التحويلات الداخلية</field>
+        <field name="res_model">es.stock.transfer</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_es_stock_transfer_search"/>
+        <field name="context">{'search_default_filter_draft': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                قم بإنشاء أول أمر تحويل بضاعة بين الفروع والمخازن!
+            </p>
+            <p>
+                يتم التحقق اللحظي من توفر الرصيد في الموقع المصدر قبل تحويله تلقائياً للوجهة.
+            </p>
+        </field>
+    </record>
+
+</odoo>

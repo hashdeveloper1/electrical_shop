@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Payment Wizard Form View -->
+    <record id="view_es_payment_wizard_form" model="ir.ui.view">
+        <field name="name">es.payment.wizard.form</field>
+        <field name="model">es.payment.wizard</field>
+        <field name="arch" type="xml">
+            <form string="تسجيل دفعة نقدية / بنكية">
+                <sheet>
+                    <div class="alert alert-info text-center" role="alert">
+                        <strong>نافذة سداد الدفعات المالية</strong> — تسجيل الدفعات النقدية والتحويلات للعملاء والموردين
+                    </div>
+
+                    <group>
+                        <group string="بيانات الفاتورة">
+                            <field name="payment_type" widget="radio" options="{'horizontal': true}"/>
+                            <field name="sale_order_id"
+                                attrs="{'invisible': [('payment_type','!=','sale')], 'required': [('payment_type','=','sale')]}"
+                                options="{'no_create': True}"/>
+                            <field name="purchase_order_id"
+                                attrs="{'invisible': [('payment_type','!=','purchase')], 'required': [('payment_type','=','purchase')]}"
+                                options="{'no_create': True}"/>
+                            <field name="partner_id" readonly="1" string="الطرف المستفيد"/>
+                        </group>
+                        <group string="الملخص المالي">
+                            <field name="total_amount" readonly="1" string="إجمالي الفاتورة"/>
+                            <field name="amount_paid_previously" readonly="1" string="المدفوع مسبقاً"/>
+                            <field name="amount_due" readonly="1" string="المتبقي المستحق"
+                                decoration-danger="amount_due &gt; 0"
+                                decoration-success="amount_due == 0"
+                            />
+                        </group>
+                    </group>
+
+                    <separator string="بيانات الدفعة الحالية"/>
+                    <group>
+                        <group>
+                            <field name="payment_amount" string="المبلغ المسدد الآن"
+                                class="font-weight-bold text-success"/>
+                            <field name="payment_method" string="طريقة الدفع" widget="radio"/>
+                        </group>
+                        <group>
+                            <field name="payment_date" string="تاريخ ووقت السداد"/>
+                            <field name="note" string="ملاحظات الدفعة" placeholder="رقم التحويل / الشيك أو اسم المستلم..."/>
+                        </group>
+                    </group>
+                </sheet>
+                <footer>
+                    <button name="action_confirm_payment" type="object"
+                        string="✅ تأكيد السداد وحفظ الدفعة" class="btn-success"/>
+                    <button string="إلغاء" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Action for standalone Payment Wizard -->
+    <record id="action_es_payment_wizard" model="ir.actions.act_window">
+        <field name="name">تسجيل دفعة سريعة</field>
+        <field name="res_model">es.payment.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+</odoo>

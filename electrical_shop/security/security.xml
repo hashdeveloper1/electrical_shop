@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="0">
+        <!-- Module Category -->
+        <record id="module_category_electrical_shop" model="ir.module.category">
+            <field name="name">محل الأجهزة الكهربائية</field>
+            <field name="description">إدارة صلاحيات مستخدمي ومديري محل الأجهزة الكهربائية</field>
+            <field name="sequence">20</field>
+        </record>
+
+        <!-- User Group (Cashier / Salesman) -->
+        <record id="group_electrical_shop_user" model="res.groups">
+            <field name="name">مستخدم / كاشير</field>
+            <field name="category_id" ref="module_category_electrical_shop"/>
+            <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        </record>
+
+        <!-- Manager Group (Admin / Owner) -->
+        <record id="group_electrical_shop_manager" model="res.groups">
+            <field name="name">مدير النظام</field>
+            <field name="category_id" ref="module_category_electrical_shop"/>
+            <field name="implied_ids" eval="[(4, ref('group_electrical_shop_user'))]"/>
+        </record>
+    </data>
+</odoo>

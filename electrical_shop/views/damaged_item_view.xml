@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ══════════════════════════════════════════════
+         DAMAGED ITEM — TREE VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_damaged_item_tree" model="ir.ui.view">
+        <field name="name">es.damaged.item.tree</field>
+        <field name="model">es.damaged.item</field>
+        <field name="arch" type="xml">
+            <tree class="text-center"
+                decoration-success="state == 'deducted'"
+                decoration-warning="state == 'draft'">
+                <field name="name" string="المرجع"/>
+                <field name="product_id" string="المنتج التالف"/>
+                <field name="location_id" string="الموقع"/>
+                <field name="qty_damaged" string="الكمية التالفة"/>
+                <field name="date" string="تاريخ التسجيل"/>
+                <field name="confirmed_date" string="تاريخ الخصم" optional="show"/>
+                <field name="user_id" string="المسؤول" optional="show"/>
+                <field name="state" string="الحالة"
+                    widget="badge"
+                    decoration-success="state == 'deducted'"
+                    decoration-warning="state == 'draft'"
+                />
+            </tree>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         DAMAGED ITEM — FORM VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_damaged_item_form" model="ir.ui.view">
+        <field name="name">es.damaged.item.form</field>
+        <field name="model">es.damaged.item</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_confirm" type="object"
+                        string="⚠️ تأكيد الخصم من المخزون" class="btn-danger"
+                        attrs="{'invisible': [('state','!=','draft')]}"
+                        confirm="هل أنت متأكد من خصم هذه الكمية التالفة؟ هذا الإجراء لا يمكن التراجع عنه!"/>
+                    <field name="state" widget="statusbar"
+                        statusbar_visible="draft,deducted"/>
+                </header>
+
+                <sheet>
+                    <!-- Alert ribbon when deducted -->
+                    <widget name="web_ribbon" title="تم الخصم" bg_color="bg-success"
+                        attrs="{'invisible': [('state','!=','deducted')]}"/>
+                    <widget name="web_ribbon" title="مسودة" bg_color="bg-warning"
+                        attrs="{'invisible': [('state','!=','draft')]}"/>
+
+                    <div class="row">
+                        <div class="col-9">
+                            <div class="oe_title">
+                                <label for="name"/>
+                                <h1><field name="name" readonly="1"/></h1>
+                            </div>
+                        </div>
+                        <div class="col-3 text-end">
+                            <field name="image" widget="image"
+                                options="{'preview_image': 'image', 'size': [100, 100]}"
+                                attrs="{'invisible': [('state','!=','deducted')]}"/>
+                        </div>
+                    </div>
+
+                    <group>
+                        <group string="تفاصيل التلف">
+                            <field name="product_id" string="المنتج التالف"
+                                options="{'no_create': True}"
+                                attrs="{'readonly': [('state','=','deducted')]}"/>
+                            <field name="location_id" string="الموقع"
+                                options="{'no_create': True}"
+                                attrs="{'readonly': [('state','=','deducted')]}"/>
+                            <field name="qty_damaged" string="الكمية التالفة"
+                                attrs="{'readonly': [('state','=','deducted')]}"/>
+                            <field name="available_qty" string="المتوفر حالياً في الموقع"
+                                readonly="1"
+                                decoration-danger="available_qty &lt; qty_damaged"
+                                decoration-success="available_qty &gt;= qty_damaged"
+                            />
+                        </group>
+                        <group string="بيانات التسجيل">
+                            <field name="date" string="تاريخ التسجيل" readonly="1"/>
+                            <field name="user_id" string="المسجِّل" readonly="1"/>
+                            <field name="confirmed_date" string="تاريخ الخصم" readonly="1"
+                                attrs="{'invisible': [('state','!=','deducted')]}"/>
+                            <field name="confirmed_by_id" string="تم الخصم بواسطة" readonly="1"
+                                attrs="{'invisible': [('state','!=','deducted')]}"/>
+                        </group>
+                    </group>
+
+                    <group string="سبب الإتلاف">
+                        <field name="reason" nolabel="1" placeholder="اكتب سبب الإتلاف بالتفصيل..."
+                            attrs="{'readonly': [('state','=','deducted')]}"/>
+                    </group>
+
+                    <group string="صورة التلف" attrs="{'invisible': [('state','=','deducted')]}">
+                        <field name="image" widget="image" nolabel="1"
+                            options="{'preview_image': 'image'}"
+                            attrs="{'readonly': [('state','=','deducted')]}"/>
+                    </group>
+                </sheet>
+
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         DAMAGED ITEM — SEARCH VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_damaged_item_search" model="ir.ui.view">
+        <field name="name">es.damaged.item.search</field>
+        <field name="model">es.damaged.item</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="المرجع"/>
+                <field name="product_id" string="المنتج"/>
+                <field name="location_id" string="الموقع"/>
+                <separator/>
+                <filter name="filter_draft" string="مسودة" domain="[('state','=','draft')]"/>
+                <filter name="filter_deducted" string="تم الخصم" domain="[('state','=','deducted')]"/>
+                <group expand="0" string="تجميع بـ">
+                    <filter name="group_product" string="المنتج"
+                        context="{'group_by':'product_id'}"/>
+                    <filter name="group_location" string="الموقع"
+                        context="{'group_by':'location_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         ACTION
+    ══════════════════════════════════════════════ -->
+    <record id="action_es_damaged_item" model="ir.actions.act_window">
+        <field name="name">سجلات التلف</field>
+        <field name="res_model">es.damaged.item</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_es_damaged_item_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                قم بتسجيل أول صنف أو جهاز تالف!
+            </p>
+            <p>
+                يمكنك إثبات عيوب الصناعة وإرفاق الصور وخصم الكميات التالفة من المخزون رسمياً.
+            </p>
+        </field>
+    </record>
+
+</odoo>

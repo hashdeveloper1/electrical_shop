@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Paper format for 38x25mm Barcode Label Sticker -->
+    <record id="paperformat_barcode_label_38x25mm" model="report.paperformat">
+        <field name="name">38x25mm Barcode Label Sticker</field>
+        <field name="default" eval="True"/>
+        <field name="format">custom</field>
+        <field name="page_height">25</field>
+        <field name="page_width">38</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">1</field>
+        <field name="margin_bottom">1</field>
+        <field name="margin_left">1</field>
+        <field name="margin_right">1</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <!-- Report Action for Barcode Label Wizard -->
+    <record id="action_report_product_barcode" model="ir.actions.report">
+        <field name="name">طباعة لاصقات الباركود (38x25mm)</field>
+        <field name="model">es.barcode.label.wizard</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">electrical_shop.report_product_barcode_template</field>
+        <field name="report_file">electrical_shop.report_product_barcode_template</field>
+        <field name="paperformat_id" ref="electrical_shop.paperformat_barcode_label_38x25mm"/>
+    </record>
+
+    <!-- Report Action for direct Product model printing -->
+    <record id="action_report_direct_product_barcode" model="ir.actions.report">
+        <field name="name">طباعة لاصقة باركود واحدة</field>
+        <field name="model">es.product</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">electrical_shop.report_single_product_barcode_template</field>
+        <field name="report_file">electrical_shop.report_single_product_barcode_template</field>
+        <field name="paperformat_id" ref="electrical_shop.paperformat_barcode_label_38x25mm"/>
+        <field name="binding_model_id" ref="model_es_product"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- Reusable Single Barcode Label Sticker Sub-Template -->
+    <template id="report_single_barcode_label_subtemplate">
+        <div class="page" style="page-break-after: always; width: 36mm; height: 23mm; padding: 1mm; font-family: 'Cairo', sans-serif; text-align: center; direction: rtl;">
+            <div style="font-size: 8px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1;">
+                <t t-esc="product.name"/>
+            </div>
+            <div style="margin-top: 1mm;">
+                <img t-if="product.barcode"
+                     t-att-src="'/report/barcode/?barcode_type=Code128&amp;value=%s&amp;width=220&amp;height=40' % product.barcode"
+                     style="max-width: 95%; height: 11mm;" alt="Barcode"/>
+            </div>
+            <div style="font-size: 7px; margin-top: 0.5mm; display: flex; justify-content: space-between; padding: 0 1mm;">
+                <span style="font-weight: bold;"><t t-esc="product.barcode"/></span>
+                <span style="font-weight: bold; color: #000;"><t t-esc="'%.2f' % product.sale_price"/> ج.م</span>
+            </div>
+        </div>
+    </template>
+
+    <!-- QWeb Template for Wizard (Supports batch printing across multiple items and counts) -->
+    <template id="report_product_barcode_template">
+        <t t-call="web.basic_layout">
+            <t t-foreach="docs" t-as="wizard">
+                <t t-foreach="wizard.get_label_items()" t-as="item">
+                    <t t-foreach="range(item[1])" t-as="i">
+                        <t t-call="electrical_shop.report_single_barcode_label_subtemplate">
+                            <t t-set="product" t-value="item[0]"/>
+                        </t>
+                    </t>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- QWeb Template for Direct Single Product Printing -->
+    <template id="report_single_product_barcode_template">
+        <t t-call="web.basic_layout">
+            <t t-foreach="docs" t-as="product">
+                <t t-call="electrical_shop.report_single_barcode_label_subtemplate">
+                    <t t-set="product" t-value="product"/>
+                </t>
+            </t>
+        </t>
+    </template>
+
+</odoo>

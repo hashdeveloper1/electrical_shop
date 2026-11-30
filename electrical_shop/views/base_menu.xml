@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         1. نقطة البيع والمبيعات (Root App 1)
+    ══════════════════════════════════════════════════════════════════════ -->
+    <menuitem
+        id="menu_es_sales_root"
+        name="نقطة البيع"
+        sequence="1"
+        web_icon="electrical_shop,static/description/point_of_sale.png"
+    />
+
+    <menuitem
+        id="menu_es_sales_orders"
+        name="فواتير البيع"
+        parent="menu_es_sales_root"
+        action="action_es_sale_order"
+        sequence="1"
+    />
+    <menuitem
+        id="menu_es_sales_customers"
+        name="العملاء"
+        parent="menu_es_sales_root"
+        action="action_es_partner_customer"
+        sequence="2"
+    />
+    <menuitem
+        id="menu_es_sales_payment"
+        name="تسجيل دفعة عميل"
+        parent="menu_es_sales_root"
+        action="action_es_payment_wizard"
+        sequence="3"
+    />
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         2. المخزون والمنتجات (Root App 2)
+    ══════════════════════════════════════════════════════════════════════ -->
+    <menuitem
+        id="menu_es_stock_root"
+        name="المخزون"
+        sequence="2"
+        web_icon="electrical_shop,static/description/stock.png"
+    />
+
+    <menuitem
+        id="menu_es_products_list"
+        name="المنتجات والأجهزة"
+        parent="menu_es_stock_root"
+        action="action_es_product"
+        sequence="1"
+    />
+    <menuitem
+        id="menu_es_stock_transfers"
+        name="التحويلات المخزنية"
+        parent="menu_es_stock_root"
+        action="action_es_stock_transfer"
+        sequence="2"
+    />
+    <menuitem
+        id="menu_es_damaged_items"
+        name="التوالف والعيوب"
+        parent="menu_es_stock_root"
+        action="action_es_damaged_item"
+        sequence="3"
+    />
+    <menuitem
+        id="menu_es_stock_lines"
+        name="أرصدة المخزون"
+        parent="menu_es_stock_root"
+        action="action_es_stock_line"
+        sequence="4"
+    />
+    <menuitem
+        id="menu_es_locations_list"
+        name="الفروع والمخازن"
+        parent="menu_es_stock_root"
+        action="action_es_location"
+        sequence="5"
+    />
+    <menuitem
+        id="menu_es_barcode_wizard"
+        name="طباعة ملصقات الباركود"
+        parent="menu_es_stock_root"
+        action="action_es_barcode_label_wizard"
+        sequence="6"
+    />
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         3. المشتريات (Root App 3)
+    ══════════════════════════════════════════════ -->
+    <menuitem
+        id="menu_es_purchase_root"
+        name="المشتريات"
+        sequence="3"
+        web_icon="electrical_shop,static/description/purchase.png"
+    />
+
+    <menuitem
+        id="menu_es_purchases_orders"
+        name="فواتير الشراء"
+        parent="menu_es_purchase_root"
+        action="action_es_purchase_order"
+        sequence="1"
+    />
+    <menuitem
+        id="menu_es_purchase_vendors"
+        name="الموردون"
+        parent="menu_es_purchase_root"
+        action="action_es_partner_vendor"
+        sequence="2"
+    />
+    <menuitem
+        id="menu_es_purchase_payment"
+        name="سداد دفعة لمورد"
+        parent="menu_es_purchase_root"
+        action="action_es_payment_wizard"
+        sequence="3"
+    />
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         4. جهات الاتصال (Root App 4)
+    ══════════════════════════════════════════════════════════════════════ -->
+    <menuitem
+        id="menu_es_partners_root"
+        name="جهات الاتصال"
+        sequence="4"
+        web_icon="electrical_shop,static/description/contacts.png"
+    />
+
+    <menuitem
+        id="menu_es_all_partners"
+        name="جميع جهات الاتصال"
+        parent="menu_es_partners_root"
+        action="action_es_partner_all"
+        sequence="1"
+    />
+    <menuitem
+        id="menu_es_contact_customers"
+        name="العملاء"
+        parent="menu_es_partners_root"
+        action="action_es_partner_customer"
+        sequence="2"
+    />
+    <menuitem
+        id="menu_es_contact_vendors"
+        name="الموردون"
+        parent="menu_es_partners_root"
+        action="action_es_partner_vendor"
+        sequence="3"
+    />
+
+</odoo>

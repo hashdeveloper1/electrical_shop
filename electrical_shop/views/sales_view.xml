@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ══════════════════════════════════════════════
+         SALE ORDER — TREE VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_sale_order_tree" model="ir.ui.view">
+        <field name="name">es.sale.order.tree</field>
+        <field name="model">es.sale.order</field>
+        <field name="arch" type="xml">
+            <tree class="text-center"
+                decoration-success="state == 'completed'"
+                decoration-warning="state == 'draft'"
+                decoration-danger="state == 'cancelled'">
+                <field name="name" string="رقم الفاتورة"/>
+                <field name="customer_id" string="العميل"/>
+                <field name="selling_location_id" string="الفرع"/>
+                <field name="date" string="التاريخ"/>
+                <field name="user_id" string="الكاشير" optional="show"/>
+                <field name="total_amount" string="الإجمالي" sum="الإجمالي"/>
+                <field name="amount_paid" string="المدفوع" sum="المدفوع"
+                    decoration-danger="amount_paid == 0 and state == 'completed'"
+                    decoration-warning="amount_paid &gt; 0 and amount_due &gt; 0"
+                    decoration-success="amount_due == 0 and state == 'completed'"
+                />
+                <field name="amount_due" string="المتبقي" sum="المتبقي"
+                    decoration-danger="amount_due &gt; 0"
+                    decoration-success="amount_due == 0"
+                />
+                <field name="payment_state" string="حالة السداد" widget="badge"
+                    decoration-success="payment_state == 'paid'"
+                    decoration-warning="payment_state == 'partial'"
+                    decoration-danger="payment_state == 'not_paid'"
+                />
+                <field name="state" string="الحالة" widget="badge"
+                    decoration-success="state == 'completed'"
+                    decoration-warning="state == 'draft'"
+                    decoration-danger="state == 'cancelled'"
+                />
+            </tree>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         SALE ORDER — FORM VIEW  (POS Interface)
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_sale_order_form" model="ir.ui.view">
+        <field name="name">es.sale.order.form</field>
+        <field name="model">es.sale.order</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_complete" type="object"
+                        string="✅ إتمام البيع وخصم المخزون" class="btn-success"
+                        attrs="{'invisible': [('state','!=','draft')]}"/>
+
+                    <button name="action_register_payment" type="object"
+                        string="💵 تسجيل دفعة نقدية" class="btn-primary"
+                        attrs="{'invisible': ['|', ('state','!=','completed'), ('amount_due','&lt;=',0)]}"/>
+
+                    <button name="action_print_receipt" type="object"
+                        string="🖨️ طباعة إيصال (80mm)" class="btn-info"
+                        attrs="{'invisible': [('state','!=','completed')]}"/>
+
+                    <button name="action_cancel" type="object"
+                        string="إلغاء الفاتورة" class="btn-danger"
+                        attrs="{'invisible': [('state','!=','completed')]}"
+                        confirm="هل أنت متأكد من إلغاء الفاتورة؟ سيتم إعادة الكميات للمخزون وإلغاء المدفوعات المسجلة."/>
+
+                    <button name="action_reset_draft" type="object"
+                        string="إعادة إلى مسودة" class="btn-warning"
+                        attrs="{'invisible': [('state','!=','cancelled')]}"/>
+
+                    <field name="state" widget="statusbar"
+                        statusbar_visible="draft,completed,cancelled"/>
+                </header>
+
+                <sheet>
+                    <!-- Status Ribbons -->
+                    <widget name="web_ribbon" title="مدفوع بالكامل" bg_color="bg-success"
+                        attrs="{'invisible': ['|', ('state','!=','completed'), ('payment_state','!=','paid')]}"/>
+                    <widget name="web_ribbon" title="مدفوع جزئياً" bg_color="bg-warning"
+                        attrs="{'invisible': ['|', ('state','!=','completed'), ('payment_state','!=','partial')]}"/>
+                    <widget name="web_ribbon" title="غير مدفوع" bg_color="bg-danger"
+                        attrs="{'invisible': ['|', ('state','!=','completed'), ('payment_state','!=','not_paid')]}"/>
+                    <widget name="web_ribbon" title="ملغاة" bg_color="bg-secondary"
+                        attrs="{'invisible': [('state','!=','cancelled')]}"/>
+
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                    </div>
+
+                    <group>
+                        <group string="بيانات الفاتورة">
+                            <field name="customer_id" string="العميل"
+                                options="{'no_create': True}"
+                                attrs="{'readonly': [('state','!=','draft')]}"/>
+                            <field name="selling_location_id" string="فرع البيع"
+                                options="{'no_create': True}"
+                                attrs="{'readonly': [('state','!=','draft')]}"/>
+                            <field name="date" string="التاريخ والوقت"
+                                attrs="{'readonly': [('state','!=','draft')]}"/>
+                            <field name="user_id" string="الكاشير" readonly="1"/>
+                        </group>
+                        <group string="الملخص المالي">
+                            <field name="total_amount" string="إجمالي الفاتورة" readonly="1"
+                                class="font-weight-bold"/>
+                            <field name="amount_paid" string="المدفوع" readonly="1"/>
+                            <field name="amount_due" string="المتبقي" readonly="1"
+                                decoration-danger="amount_due &gt; 0"
+                                decoration-success="amount_due == 0"
+                                class="font-weight-bold"
+                            />
+                            <field name="payment_state" string="حالة السداد"
+                                widget="badge" readonly="1"
+                                decoration-success="payment_state == 'paid'"
+                                decoration-warning="payment_state == 'partial'"
+                                decoration-danger="payment_state == 'not_paid'"
+                            />
+                        </group>
+                    </group>
+
+                    <field name="note" placeholder="ملاحظات الطلب..."
+                        attrs="{'readonly': [('state','!=','draft')]}"/>
+
+                    <!-- Barcode Scanner (Draft mode) -->
+                    <group string="🔍 مسح الباركود السريع"
+                        attrs="{'invisible': [('state','!=','draft')]}">
+                        <field name="barcode_scan" string="امسح أو اكتب الباركود"
+                            nolabel="1"
+                            placeholder="امسح الباركود بالماسح لإضافة المنتج تلقائياً..."
+                        />
+                    </group>
+
+                    <!-- Sale Lines -->
+                    <field name="line_ids"
+                        attrs="{'readonly': [('state','!=','draft')]}">
+                        <tree editable="bottom">
+                            <field name="product_id" string="المنتج"
+                                options="{'no_create': True, 'no_quick_create': True}"/>
+                            <field name="qty" string="الكمية"/>
+                            <field name="available_qty" string="المتوفر بالفرع"
+                                readonly="1"
+                                decoration-danger="available_qty == 0"
+                                decoration-warning="available_qty &gt; 0 and available_qty &lt; qty"
+                                decoration-success="available_qty &gt;= qty"
+                            />
+                            <field name="unit_price" string="سعر البيع"/>
+                            <field name="subtotal" string="الإجمالي الفرعي" readonly="1"/>
+                        </tree>
+                    </field>
+
+                    <!-- Totals Footer -->
+                    <group class="oe_subtotal_footer oe_right">
+                        <field name="total_amount" string="إجمالي الفاتورة" readonly="1"/>
+                        <field name="amount_paid" string="المدفوع" readonly="1"/>
+                        <field name="amount_due" string="المتبقي" readonly="1" class="oe_subtotal_footer_separator"/>
+                    </group>
+                </sheet>
+
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         SALE ORDER — SEARCH VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_sale_order_search" model="ir.ui.view">
+        <field name="name">es.sale.order.search</field>
+        <field name="model">es.sale.order</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="رقم الفاتورة"/>
+                <field name="customer_id" string="العميل"/>
+                <field name="selling_location_id" string="الفرع"/>
+                <separator/>
+                <filter name="filter_draft" string="مسودة" domain="[('state','=','draft')]"/>
+                <filter name="filter_completed" string="مكتملة" domain="[('state','=','completed')]"/>
+                <filter name="filter_cancelled" string="ملغاة" domain="[('state','=','cancelled')]"/>
+                <separator/>
+                <filter name="filter_not_paid" string="غير مدفوعة"
+                    domain="[('payment_state','=','not_paid'),('state','=','completed')]"/>
+                <filter name="filter_partial" string="مدفوعة جزئياً"
+                    domain="[('payment_state','=','partial')]"/>
+                <filter name="filter_paid" string="مدفوعة بالكامل"
+                    domain="[('payment_state','=','paid')]"/>
+                <group expand="0" string="تجميع بـ">
+                    <filter name="group_customer" string="العميل"
+                        context="{'group_by':'customer_id'}"/>
+                    <filter name="group_location" string="الفرع"
+                        context="{'group_by':'selling_location_id'}"/>
+                    <filter name="group_state" string="الحالة"
+                        context="{'group_by':'state'}"/>
+                    <filter name="group_payment" string="حالة السداد"
+                        context="{'group_by':'payment_state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         ACTION
+    ══════════════════════════════════════════════ -->
+    <record id="action_es_sale_order" model="ir.actions.act_window">
+        <field name="name">فواتير البيع</field>
+        <field name="res_model">es.sale.order</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_es_sale_order_search"/>
+        <field name="context">{'search_default_filter_draft': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                قم بإنشاء أول فاتورة بيع / نقطة بيع جديدة!
+            </p>
+            <p>
+                يمكنك تسجيل عمليات البيع ومسح الباركود وخصم المخزون فورياً مع طباعة إيصالات حرارية.
+            </p>
+        </field>
+    </record>
+
+</odoo>

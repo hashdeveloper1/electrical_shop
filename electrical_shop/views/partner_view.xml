@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ══════════════════════════════════════════════
+         PARTNER — TREE VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_partner_tree" model="ir.ui.view">
+        <field name="name">es.partner.tree</field>
+        <field name="model">es.partner</field>
+        <field name="arch" type="xml">
+            <tree class="text-center">
+                <field name="name" string="الاسم"/>
+                <field name="phone" string="الهاتف"/>
+                <field name="partner_type" string="النوع"
+                    widget="badge"
+                    decoration-success="partner_type == 'customer'"
+                    decoration-info="partner_type == 'vendor'"
+                    decoration-warning="partner_type == 'both'"
+                />
+                <field name="total_sales" string="إجمالي مشترياته"
+                    decoration-info="partner_type in ('customer','both')"
+                    optional="show"
+                />
+                <field name="total_sales_due" string="المتبقي عليه"
+                    decoration-danger="total_sales_due &gt; 0"
+                    decoration-success="total_sales_due == 0"
+                    optional="show"
+                />
+                <field name="total_purchases_due" string="المتبقي له (موردين)"
+                    decoration-danger="total_purchases_due &gt; 0"
+                    optional="show"
+                />
+                <field name="priority" widget="priority" string="تصنيف"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         PARTNER — FORM VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_partner_form" model="ir.ui.view">
+        <field name="name">es.partner.form</field>
+        <field name="model">es.partner</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <div class="oe_title">
+                        <h1>
+                            <div class="d-flex">
+                                <field name="priority" widget="priority" class="me-3"/>
+                                <field class="text-break" name="name" placeholder="اسم العميل أو المورد..."/>
+                            </div>
+                        </h1>
+                    </div>
+
+                    <group>
+                        <group string="البيانات الأساسية">
+                            <field name="partner_type" string="النوع"
+                                widget="radio" options="{'horizontal': true}"/>
+                            <field name="phone" string="رقم الهاتف"/>
+                            <field name="address" string="العنوان"/>
+                        </group>
+                        <group string="ملخص الحساب المالي">
+                            <!-- Customer Financials (Hidden if Vendor) -->
+                            <field name="total_sales" string="إجمالي المبيعات" readonly="1"
+                                attrs="{'invisible': [('partner_type', '=', 'vendor')]}"/>
+                            <field name="total_sales_paid" string="المسدد من العميل" readonly="1"
+                                attrs="{'invisible': [('partner_type', '=', 'vendor')]}"/>
+                            <field name="total_sales_due" string="المتبقي على العميل" readonly="1"
+                                decoration-danger="total_sales_due &gt; 0"
+                                decoration-success="total_sales_due == 0"
+                                class="font-weight-bold"
+                                attrs="{'invisible': [('partner_type', '=', 'vendor')]}"/>
+
+                            <!-- Vendor Financials (Hidden if Customer) -->
+                            <field name="total_purchases" string="إجمالي فواتير التوريد" readonly="1"
+                                attrs="{'invisible': [('partner_type', '=', 'customer')]}"/>
+                            <field name="total_purchases_paid" string="المدفوع للمورد" readonly="1"
+                                attrs="{'invisible': [('partner_type', '=', 'customer')]}"/>
+                            <field name="total_purchases_due" string="المستحق للمورد" readonly="1"
+                                decoration-danger="total_purchases_due &gt; 0"
+                                decoration-success="total_purchases_due == 0"
+                                class="font-weight-bold"
+                                attrs="{'invisible': [('partner_type', '=', 'customer')]}"/>
+
+                            <!-- Net Balance (Only for Customer & Vendor Both) -->
+                            <field name="total_due" string="صافي المديونية" readonly="1"
+                                class="font-weight-bold"
+                                attrs="{'invisible': [('partner_type', '!=', 'both')]}"/>
+                        </group>
+                    </group>
+
+                    <field name="note" placeholder="ملاحظات..."/>
+
+                    <notebook>
+                        <page string="فواتير البيع" name="sales"
+                            attrs="{'invisible': [('partner_type', '=', 'vendor')]}">
+                            <field name="sale_order_ids" readonly="1">
+                                <tree>
+                                    <field name="name" string="رقم الفاتورة"/>
+                                    <field name="date" string="التاريخ"/>
+                                    <field name="total_amount" string="الإجمالي"/>
+                                    <field name="amount_paid" string="المدفوع"/>
+                                    <field name="amount_due" string="المتبقي"
+                                        decoration-danger="amount_due &gt; 0"
+                                        decoration-success="amount_due == 0"
+                                    />
+                                    <field name="state" string="الحالة" widget="badge"
+                                        decoration-success="state == 'completed'"
+                                        decoration-warning="state == 'draft'"
+                                        decoration-danger="state == 'cancelled'"
+                                    />
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="فواتير الشراء" name="purchases"
+                            attrs="{'invisible': [('partner_type', '=', 'customer')]}">
+                            <field name="purchase_order_ids" readonly="1">
+                                <tree>
+                                    <field name="name" string="رقم الفاتورة"/>
+                                    <field name="date" string="التاريخ"/>
+                                    <field name="total_amount" string="الإجمالي"/>
+                                    <field name="amount_paid" string="المدفوع"/>
+                                    <field name="amount_due" string="المتبقي"
+                                        decoration-danger="amount_due &gt; 0"
+                                        decoration-success="amount_due == 0"
+                                    />
+                                    <field name="state" string="الحالة" widget="badge"
+                                        decoration-success="state == 'confirmed'"
+                                        decoration-warning="state == 'draft'"
+                                        decoration-danger="state == 'cancelled'"
+                                    />
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         PARTNER — SEARCH VIEW
+    ══════════════════════════════════════════════ -->
+    <record id="view_es_partner_search" model="ir.ui.view">
+        <field name="name">es.partner.search</field>
+        <field name="model">es.partner</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="الاسم"/>
+                <field name="phone" string="الهاتف"/>
+                <separator/>
+                <filter name="filter_customer" string="العملاء"
+                    domain="[('partner_type','in',['customer','both'])]"/>
+                <filter name="filter_vendor" string="الموردون"
+                    domain="[('partner_type','in',['vendor','both'])]"/>
+                <separator/>
+                <filter name="filter_has_due" string="لديه رصيد متبقي"
+                    domain="[('total_sales_due','>',0)]"/>
+                <filter name="filter_favorite" string="مميز"
+                    domain="[('priority','=','1')]"/>
+                <group expand="0" string="تجميع بـ">
+                    <filter name="group_type" string="النوع"
+                        context="{'group_by':'partner_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ══════════════════════════════════════════════
+         ACTIONS
+    ══════════════════════════════════════════════ -->
+    <record id="action_es_partner_all" model="ir.actions.act_window">
+        <field name="name">جميع الشركاء</field>
+        <field name="res_model">es.partner</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_es_partner_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                قم بإضافة أول شريك (عميل أو مورد)!
+            </p>
+            <p>
+                يمكنك تسجيل بيانات العملاء والموردين ومتابعة كشوف الحسابات والمديونيات بدقة.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_es_partner_customer" model="ir.actions.act_window">
+        <field name="name">العملاء</field>
+        <field name="res_model">es.partner</field>
+        <field name="view_mode">tree,form</field>
+        <field name="domain">[('partner_type','in',['customer','both'])]</field>
+        <field name="context">{'default_partner_type': 'customer'}</field>
+        <field name="search_view_id" ref="view_es_partner_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                قم بإضافة أول عميل جديد!
+            </p>
+            <p>
+                سجل أرقام الهواتف والعناوين وتابع مشتريات العملاء ومدفوعاتهم فورياً.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_es_partner_vendor" model="ir.actions.act_window">
+        <field name="name">الموردون</field>
+        <field name="res_model">es.partner</field>
+        <field name="view_mode">tree,form</field>
+        <field name="domain">[('partner_type','in',['vendor','both'])]</field>
+        <field name="context">{'default_partner_type': 'vendor'}</field>
+        <field name="search_view_id" ref="view_es_partner_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                قم بإضافة أول مورد جديد!
+            </p>
+            <p>
+                تابع فواتير التوريد ومستحقات الموردين والمدفوعات الآجلة والنقدية.
+            </p>
+        </field>
+    </record>
+
+</odoo>

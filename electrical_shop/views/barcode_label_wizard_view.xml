@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Barcode Label Wizard Form View -->
+    <record id="view_es_barcode_label_wizard_form" model="ir.ui.view">
+        <field name="name">es.barcode.label.wizard.form</field>
+        <field name="model">es.barcode.label.wizard</field>
+        <field name="arch" type="xml">
+            <form string="طباعة ملصقات الباركود">
+                <sheet>
+                    <div class="alert alert-info text-center" role="alert">
+                        <strong>طباعة باركود للمنتجات</strong> — مخصص لطابعات الباركود الحرارية (مقاس 38 × 25 مم)
+                    </div>
+
+                    <group>
+                        <group string="المنتج الأساسي">
+                            <field name="product_id" options="{'no_create': True}"/>
+                            <field name="code" readonly="1"/>
+                            <field name="barcode" readonly="1"/>
+                            <field name="sale_price" readonly="1"/>
+                        </group>
+                        <group string="إعدادات الطباعة">
+                            <field name="qty_to_print" widget="integer"
+                                class="font-weight-bold text-primary"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page string="طباعة مجمعة لعدة منتجات (اختياري)" name="batch_lines">
+                            <field name="line_ids">
+                                <tree editable="bottom">
+                                    <field name="product_id" options="{'no_create': True}"/>
+                                    <field name="qty" widget="integer"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <footer>
+                    <button name="action_print_labels" type="object"
+                        string="🖨️ طباعة الملصقات الآن" class="btn-primary"/>
+                    <button string="إلغاء" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Action for standalone Barcode Label Wizard -->
+    <record id="action_es_barcode_label_wizard" model="ir.actions.act_window">
+        <field name="name">طباعة باركود</field>
+        <field name="res_model">es.barcode.label.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+</odoo>
