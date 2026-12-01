@@ -584,29 +584,33 @@ for record in self:
 """,
         ("x_es_purchase_line", "x_subtotal"): """
 for record in self:
-    record['x_subtotal'] = (record.x_qty or 0.0) * (record.x_unit_price or 0.0)
+    record['x_subtotal'] = round((record.x_qty or 0.0) * (record.x_unit_price or 0.0), 2)
 """,
         ("x_es_purchase_order", "x_total_amount"): """
 for record in self:
-    record['x_total_amount'] = sum(record.x_line_ids.mapped('x_subtotal'))
+    record['x_total_amount'] = round(sum(record.x_line_ids.mapped('x_subtotal')), 2)
 """,
         ("x_es_purchase_order", "x_amount_due"): """
 for record in self:
-    total = sum(record.x_line_ids.mapped('x_subtotal'))
-    record['x_amount_due'] = max(0.0, total - (record.x_amount_paid or 0.0))
+    total = round(sum(record.x_line_ids.mapped('x_subtotal')), 2)
+    paid = round(record.x_amount_paid or 0.0, 2)
+    due = round(total - paid, 2)
+    record['x_amount_due'] = 0.0 if due <= 0.005 else due
 """,
         ("x_es_purchase_order", "x_payment_state"): """
 for record in self:
-    if record.x_state == 'cancelled' or (record.x_amount_paid or 0.0) <= 0:
+    total = round(record.x_total_amount or 0.0, 2)
+    paid = round(record.x_amount_paid or 0.0, 2)
+    if record.x_state == 'cancelled' or paid <= 0.005:
         record['x_payment_state'] = 'not_paid'
-    elif (record.x_amount_paid or 0.0) >= (record.x_total_amount or 0.0):
+    elif total > 0.0 and paid + 0.005 >= total:
         record['x_payment_state'] = 'paid'
     else:
         record['x_payment_state'] = 'partial'
 """,
         ("x_es_sale_line", "x_subtotal"): """
 for record in self:
-    record['x_subtotal'] = (record.x_qty or 0.0) * (record.x_unit_price or 0.0)
+    record['x_subtotal'] = round((record.x_qty or 0.0) * (record.x_unit_price or 0.0), 2)
 """,
         ("x_es_sale_line", "x_available_qty"): """
 for record in self:
@@ -621,21 +625,34 @@ for record in self:
 """,
         ("x_es_sale_order", "x_total_amount"): """
 for record in self:
-    record['x_total_amount'] = sum(record.x_line_ids.mapped('x_subtotal'))
+    record['x_total_amount'] = round(sum(record.x_line_ids.mapped('x_subtotal')), 2)
 """,
         ("x_es_sale_order", "x_amount_due"): """
 for record in self:
-    total = sum(record.x_line_ids.mapped('x_subtotal'))
-    record['x_amount_due'] = max(0.0, total - (record.x_amount_paid or 0.0))
+    total = round(sum(record.x_line_ids.mapped('x_subtotal')), 2)
+    paid = round(record.x_amount_paid or 0.0, 2)
+    due = round(total - paid, 2)
+    record['x_amount_due'] = 0.0 if due <= 0.005 else due
 """,
         ("x_es_sale_order", "x_payment_state"): """
 for record in self:
-    if record.x_state == 'cancelled' or (record.x_amount_paid or 0.0) <= 0:
+    total = round(record.x_total_amount or 0.0, 2)
+    paid = round(record.x_amount_paid or 0.0, 2)
+    if record.x_state == 'cancelled' or paid <= 0.005:
         record['x_payment_state'] = 'not_paid'
-    elif (record.x_amount_paid or 0.0) >= (record.x_total_amount or 0.0):
+    elif total > 0.0 and paid + 0.005 >= total:
         record['x_payment_state'] = 'paid'
     else:
         record['x_payment_state'] = 'partial'
+""",
+        ("x_es_payment_wizard", "x_currency_id"): """
+for record in self:
+    if record.x_payment_type == 'sale' and record.x_sale_order_id and record.x_sale_order_id.x_currency_id:
+        record['x_currency_id'] = record.x_sale_order_id.x_currency_id.id
+    elif record.x_payment_type == 'purchase' and record.x_purchase_order_id and record.x_purchase_order_id.x_currency_id:
+        record['x_currency_id'] = record.x_purchase_order_id.x_currency_id.id
+    else:
+        record['x_currency_id'] = self.env.company.currency_id.id
 """,
         ("x_es_payment_wizard", "x_partner_id"): """
 for record in self:
@@ -681,7 +698,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
     return [
         {
             "model": "x_es_partner",
-            "name": "Electrical Shop Partner (Customer / Vendor)",
+            "name": "جهة اتصال (عميل / مورد)",
             "is_mail_thread": True,
             "is_mail_activity": True,
             "transient": False,
@@ -689,7 +706,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_location",
-            "name": "Electrical Shop Location (Branch / Warehouse)",
+            "name": "فرع / مخزن",
             "is_mail_thread": False,
             "is_mail_activity": False,
             "transient": False,
@@ -697,7 +714,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_product",
-            "name": "Electrical Shop Product",
+            "name": "منتج / جهاز كهربائي",
             "is_mail_thread": True,
             "is_mail_activity": True,
             "transient": False,
@@ -705,7 +722,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_stock_line",
-            "name": "Stock Line per Location",
+            "name": "رصيد مخزون بالموقع",
             "is_mail_thread": False,
             "is_mail_activity": False,
             "transient": False,
@@ -713,7 +730,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_stock_transfer",
-            "name": "Internal Stock Transfer",
+            "name": "تحويل مخزني داخلي",
             "is_mail_thread": True,
             "is_mail_activity": True,
             "transient": False,
@@ -721,7 +738,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_stock_transfer_line",
-            "name": "Stock Transfer Line",
+            "name": "بند تحويل مخزني",
             "is_mail_thread": False,
             "is_mail_activity": False,
             "transient": False,
@@ -729,7 +746,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_damaged_item",
-            "name": "Damaged / Defective Electrical Item",
+            "name": "سجل تلف / عيب",
             "is_mail_thread": True,
             "is_mail_activity": True,
             "transient": False,
@@ -737,7 +754,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_purchase_order",
-            "name": "Electrical Shop Purchase Order",
+            "name": "فاتورة شراء",
             "is_mail_thread": True,
             "is_mail_activity": True,
             "transient": False,
@@ -745,7 +762,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_purchase_line",
-            "name": "Purchase Order Line",
+            "name": "بند فاتورة شراء",
             "is_mail_thread": False,
             "is_mail_activity": False,
             "transient": False,
@@ -753,7 +770,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_sale_order",
-            "name": "Electrical Shop Sale Order / POS",
+            "name": "فاتورة بيع",
             "is_mail_thread": True,
             "is_mail_activity": True,
             "transient": False,
@@ -761,7 +778,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_sale_line",
-            "name": "Sale Order Line",
+            "name": "بند فاتورة بيع",
             "is_mail_thread": False,
             "is_mail_activity": False,
             "transient": False,
@@ -769,7 +786,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_payment_wizard",
-            "name": "Universal Payment Registration Wizard",
+            "name": "معالج تسجيل الدفعات",
             "is_mail_thread": False,
             "is_mail_activity": False,
             "transient": True,
@@ -777,7 +794,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_barcode_label_wizard",
-            "name": "Print Product Barcode Labels Wizard",
+            "name": "معالج طباعة ملصقات الباركود",
             "is_mail_thread": False,
             "is_mail_activity": False,
             "transient": True,
@@ -785,7 +802,7 @@ def get_model_definitions() -> List[Dict[str, Any]]:
         },
         {
             "model": "x_es_barcode_label_line",
-            "name": "Barcode Label Line",
+            "name": "بند طباعة باركود",
             "is_mail_thread": False,
             "is_mail_activity": False,
             "transient": True,
@@ -811,6 +828,7 @@ def get_field_definitions() -> List[Dict[str, Any]]:
         {"model": "x_es_partner", "name": "x_note", "field_description": "ملاحظات", "ttype": "text"},
         {"model": "x_es_partner", "name": "x_priority", "field_description": "التصنيف", "ttype": "selection", "selection": [("0", "عادي"), ("1", "مميز")], "default": "0"},
         {"model": "x_es_partner", "name": "x_active", "field_description": "نشط", "ttype": "boolean", "default": True},
+        {"model": "x_es_partner", "name": "x_currency_id", "field_description": "العملة", "ttype": "many2one", "relation": "res.currency", "on_delete": "set null"},
         {"model": "x_es_partner", "name": "x_total_sales", "field_description": "إجمالي المبيعات", "ttype": "float", "readonly": True, "store": True},
         {"model": "x_es_partner", "name": "x_total_sales_paid", "field_description": "المدفوع (مبيعات)", "ttype": "float", "readonly": True, "store": True},
         {"model": "x_es_partner", "name": "x_total_sales_due", "field_description": "المتبقي (مبيعات)", "ttype": "float", "readonly": True, "store": True},
@@ -835,6 +853,7 @@ def get_field_definitions() -> List[Dict[str, Any]]:
         {"model": "x_es_product", "name": "x_note", "field_description": "ملاحظات", "ttype": "text"},
         {"model": "x_es_product", "name": "x_priority", "field_description": "التصنيف", "ttype": "selection", "selection": [("0", "عادي"), ("1", "مميز")], "default": "0"},
         {"model": "x_es_product", "name": "x_active", "field_description": "نشط", "ttype": "boolean", "default": True},
+        {"model": "x_es_product", "name": "x_currency_id", "field_description": "العملة", "ttype": "many2one", "relation": "res.currency", "on_delete": "set null"},
         {"model": "x_es_product", "name": "x_cost_price", "field_description": "سعر التكلفة", "ttype": "float", "tracking": 1, "help": "سعر التكلفة (يتم تحديثه تلقائياً بطريقة المتوسط المرجح AVCO عند الشراء)."},
         {"model": "x_es_product", "name": "x_sale_price", "field_description": "سعر البيع", "ttype": "float", "tracking": 1},
         {"model": "x_es_product", "name": "x_total_qty", "field_description": "إجمالي الكمية", "ttype": "float", "readonly": True, "store": True},
@@ -883,6 +902,7 @@ def get_field_definitions() -> List[Dict[str, Any]]:
         {"model": "x_es_purchase_order", "name": "x_note", "field_description": "ملاحظات", "ttype": "text", "tracking": 1},
         {"model": "x_es_purchase_order", "name": "x_user_id", "field_description": "المسؤول", "ttype": "many2one", "relation": "res.users", "readonly": True},
         {"model": "x_es_purchase_order", "name": "x_state", "field_description": "الحالة", "ttype": "selection", "selection": [("draft", "مسودة"), ("confirmed", "مؤكدة"), ("cancelled", "ملغاة")], "default": "draft", "copied": False, "index": True, "tracking": 1},
+        {"model": "x_es_purchase_order", "name": "x_currency_id", "field_description": "العملة", "ttype": "many2one", "relation": "res.currency", "on_delete": "set null"},
         {"model": "x_es_purchase_order", "name": "x_amount_paid", "field_description": "المدفوع", "ttype": "float", "default": 0.0, "tracking": 1},
         {"model": "x_es_purchase_order", "name": "x_total_amount", "field_description": "الإجمالي", "ttype": "float", "readonly": True, "store": True, "tracking": 1},
         {"model": "x_es_purchase_order", "name": "x_amount_due", "field_description": "المتبقي", "ttype": "float", "readonly": True, "store": True, "tracking": 1},
@@ -906,6 +926,7 @@ def get_field_definitions() -> List[Dict[str, Any]]:
         {"model": "x_es_sale_order", "name": "x_user_id", "field_description": "الكاشير / البائع", "ttype": "many2one", "relation": "res.users", "readonly": True},
         {"model": "x_es_sale_order", "name": "x_barcode_scan", "field_description": "مسح الباركود", "ttype": "char", "help": "امسح الباركود لإضافة المنتج تلقائياً أو زيادة كميته."},
         {"model": "x_es_sale_order", "name": "x_state", "field_description": "الحالة", "ttype": "selection", "selection": [("draft", "مسودة"), ("completed", "مكتملة"), ("cancelled", "ملغاة")], "default": "draft", "copied": False, "index": True, "tracking": 1},
+        {"model": "x_es_sale_order", "name": "x_currency_id", "field_description": "العملة", "ttype": "many2one", "relation": "res.currency", "on_delete": "set null"},
         {"model": "x_es_sale_order", "name": "x_amount_paid", "field_description": "المدفوع", "ttype": "float", "default": 0.0, "tracking": 1},
         {"model": "x_es_sale_order", "name": "x_total_amount", "field_description": "الإجمالي", "ttype": "float", "readonly": True, "store": True, "tracking": 1},
         {"model": "x_es_sale_order", "name": "x_amount_due", "field_description": "المتبقي", "ttype": "float", "readonly": True, "store": True, "tracking": 1},
@@ -921,8 +942,9 @@ def get_field_definitions() -> List[Dict[str, Any]]:
 
         # ---- x_es_payment_wizard ----
         {"model": "x_es_payment_wizard", "name": "x_payment_type", "field_description": "نوع الدفعة", "ttype": "selection", "required": True, "selection": [("sale", "مبيعات (قبض من عميل)"), ("purchase", "مشتريات (سداد لمورد)")], "default": "sale"},
-        {"model": "x_es_payment_wizard", "name": "x_sale_order_id", "field_description": "فاتورة البيع", "ttype": "many2one", "relation": "x_es_sale_order", "on_delete": "set null"},
-        {"model": "x_es_payment_wizard", "name": "x_purchase_order_id", "field_description": "فاتورة الشراء", "ttype": "many2one", "relation": "x_es_purchase_order", "on_delete": "set null"},
+        {"model": "x_es_payment_wizard", "name": "x_sale_order_id", "field_description": "فاتورة البيع", "ttype": "many2one", "relation": "x_es_sale_order", "on_delete": "set null", "domain": "[('x_state', '=', 'completed'), ('x_amount_due', '>', 0)]"},
+        {"model": "x_es_payment_wizard", "name": "x_purchase_order_id", "field_description": "فاتورة الشراء", "ttype": "many2one", "relation": "x_es_purchase_order", "on_delete": "set null", "domain": "[('x_state', '=', 'confirmed'), ('x_amount_due', '>', 0)]"},
+        {"model": "x_es_payment_wizard", "name": "x_currency_id", "field_description": "العملة", "ttype": "many2one", "relation": "res.currency", "readonly": True, "store": False, "depends": "x_sale_order_id,x_purchase_order_id,x_payment_type", "compute": c("x_es_payment_wizard", "x_currency_id")},
         {"model": "x_es_payment_wizard", "name": "x_partner_id", "field_description": "الطرف الثاني", "ttype": "many2one", "relation": "x_es_partner", "readonly": True, "store": False, "depends": "x_sale_order_id,x_purchase_order_id,x_payment_type", "compute": c("x_es_payment_wizard", "x_partner_id")},
         {"model": "x_es_payment_wizard", "name": "x_total_amount", "field_description": "إجمالي الفاتورة", "ttype": "float", "readonly": True, "store": False, "depends": "x_sale_order_id,x_purchase_order_id,x_payment_type", "compute": c("x_es_payment_wizard", "x_total_amount")},
         {"model": "x_es_payment_wizard", "name": "x_amount_paid_previously", "field_description": "المدفوع مسبقاً", "ttype": "float", "readonly": True, "store": False, "depends": "x_sale_order_id,x_purchase_order_id,x_payment_type", "compute": c("x_es_payment_wizard", "x_amount_paid_previously")},
@@ -951,7 +973,10 @@ def get_field_definitions() -> List[Dict[str, Any]]:
         {"model": "x_es_product", "name": "x_stock_qty", "field_description": "المخزون المتوفر", "ttype": "float", "related": "x_total_qty", "readonly": True, "store": True},
         {"model": "x_es_stock_transfer", "name": "x_line_ids", "field_description": "المنتجات المحولة", "ttype": "one2many", "relation": "x_es_stock_transfer_line", "relation_field": "x_transfer_id"},
         {"model": "x_es_purchase_order", "name": "x_line_ids", "field_description": "المنتجات المشتراة", "ttype": "one2many", "relation": "x_es_purchase_line", "relation_field": "x_order_id"},
+        {"model": "x_es_purchase_line", "name": "x_currency_id", "field_description": "العملة", "ttype": "many2one", "relation": "res.currency", "related": "x_order_id.x_currency_id", "readonly": True, "store": False},
         {"model": "x_es_sale_order", "name": "x_line_ids", "field_description": "المنتجات", "ttype": "one2many", "relation": "x_es_sale_line", "relation_field": "x_order_id"},
+        {"model": "x_es_sale_line", "name": "x_currency_id", "field_description": "العملة", "ttype": "many2one", "relation": "res.currency", "related": "x_order_id.x_currency_id", "readonly": True, "store": False},
+        {"model": "x_es_barcode_label_wizard", "name": "x_currency_id", "field_description": "العملة", "ttype": "many2one", "relation": "res.currency", "related": "x_product_id.x_currency_id", "readonly": True, "store": False},
         {"model": "x_es_barcode_label_wizard", "name": "x_barcode", "field_description": "الباركود", "ttype": "char", "related": "x_product_id.x_barcode", "readonly": True},
         {"model": "x_es_barcode_label_wizard", "name": "x_code", "field_description": "كود المنتج", "ttype": "char", "related": "x_product_id.x_code", "readonly": True},
         {"model": "x_es_barcode_label_wizard", "name": "x_sale_price", "field_description": "سعر البيع", "ttype": "float", "related": "x_product_id.x_sale_price", "readonly": True},
@@ -1001,7 +1026,7 @@ def get_acl_matrix() -> List[Tuple[str, Tuple[int, int, int, int], Tuple[int, in
     return [
         ("x_es_partner", (1, 1, 1, 0), (1, 1, 1, 1)),
         ("x_es_product", (1, 1, 1, 0), (1, 1, 1, 1)),
-        ("x_es_stock_line", (1, 1, 1, 0), (1, 1, 1, 1)),
+        ("x_es_stock_line", (1, 0, 0, 0), (1, 1, 1, 1)),
         ("x_es_location", (1, 0, 0, 0), (1, 1, 1, 1)),
         ("x_es_stock_transfer", (1, 1, 1, 0), (1, 1, 1, 1)),
         ("x_es_stock_transfer_line", (1, 1, 1, 1), (1, 1, 1, 1)),
@@ -1536,6 +1561,11 @@ for order in records:
     if not order.x_receiving_location_id:
         raise UserError('يرجى تحديد موقع الاستلام قبل التأكيد.')
 
+    # Pass 1: Validate all lines and aggregate quantities/values per product
+    qty_by_product = {}
+    val_by_product = {}
+    sale_price_by_product = {}
+    products_by_id = {}
     for line in order.x_line_ids:
         product = line.x_product_id
         purchased_qty = line.x_qty or 0.0
@@ -1544,33 +1574,45 @@ for order in records:
         purchase_unit_price = line.x_unit_price or 0.0
         if purchase_unit_price < 0:
             raise UserError('سعر الشراء لا يمكن أن يكون سالباً للمنتج: ' + (product.x_name or ''))
+        if (line.x_sale_price or 0.0) < 0:
+            raise UserError('سعر البيع المقترح لا يمكن أن يكون سالباً للمنتج: ' + (product.x_name or ''))
+        pid = product.id
+        products_by_id[pid] = product
+        qty_by_product[pid] = qty_by_product.get(pid, 0.0) + purchased_qty
+        val_by_product[pid] = val_by_product.get(pid, 0.0) + (purchased_qty * purchase_unit_price)
+        if line.x_sale_price and line.x_sale_price > 0:
+            sale_price_by_product[pid] = line.x_sale_price
 
+    # Pass 2: Apply stock updates and AVCO recalculation atomically
+    StockLine = env['x_es_stock_line'].sudo()
+    for pid, purchased_qty in qty_by_product.items():
+        product = products_by_id[pid]
+        new_purchase_value = val_by_product[pid]
         current_total_qty = product.x_total_qty or 0.0
         current_cost = product.x_cost_price or 0.0
         new_total_qty = current_total_qty + purchased_qty
         if new_total_qty > 0:
             current_inventory_value = max(0.0, current_total_qty) * current_cost
-            new_purchase_value = purchased_qty * purchase_unit_price
             new_avco_cost = (current_inventory_value + new_purchase_value) / new_total_qty
         else:
-            new_avco_cost = purchase_unit_price
+            new_avco_cost = new_purchase_value / purchased_qty
 
-        stock_line = env['x_es_stock_line'].search([
-            ('x_product_id', '=', product.id),
+        stock_line = StockLine.search([
+            ('x_product_id', '=', pid),
             ('x_location_id', '=', order.x_receiving_location_id.id),
         ], limit=1)
         if stock_line:
             stock_line.write({'x_qty': (stock_line.x_qty or 0.0) + purchased_qty})
         else:
-            env['x_es_stock_line'].create({
-                'x_product_id': product.id,
+            StockLine.create({
+                'x_product_id': pid,
                 'x_location_id': order.x_receiving_location_id.id,
                 'x_qty': purchased_qty,
             })
 
         product_vals = {'x_cost_price': round(new_avco_cost, 2)}
-        if line.x_sale_price and line.x_sale_price > 0:
-            product_vals['x_sale_price'] = line.x_sale_price
+        if pid in sale_price_by_product:
+            product_vals['x_sale_price'] = sale_price_by_product[pid]
         product.write(product_vals)
 
     order.write({
@@ -1652,8 +1694,9 @@ for order in records:
 
     insufficient = []
     stock_map = {}
+    StockLine = env['x_es_stock_line'].sudo()
     for pid, req_qty in qty_by_product.items():
-        stock_line = env['x_es_stock_line'].search([
+        stock_line = StockLine.search([
             ('x_product_id', '=', pid),
             ('x_location_id', '=', order.x_selling_location_id.id),
         ], limit=1)
@@ -1714,24 +1757,33 @@ action = report.report_action(record)
             "name": "[ES] إلغاء فاتورة البيع وإرجاع المخزون",
             "model": "x_es_sale_order",
             "code": """
+if not (env.su or env.user.has_group('x_electrical_shop.group_es_manager') or env.user.has_group('base.group_system')):
+    raise UserError('صلاحية إلغاء فواتير البيع المكتملة مقتصرة على مدير النظام فقط.')
+StockLine = env['x_es_stock_line'].sudo()
 for order in records:
     if order.x_state == 'draft':
         raise UserError('لا يمكن إلغاء فاتورة مسودة، يمكنك حذفها أو تعديلها مباشرة.')
+    if order.x_state == 'cancelled':
+        raise UserError('هذه الفاتورة ملغاة بالفعل.')
     if order.x_state == 'completed':
+        qty_by_product = {}
         for line in order.x_line_ids:
-            stock_line = env['x_es_stock_line'].search([
-                ('x_product_id', '=', line.x_product_id.id),
+            pid = line.x_product_id.id
+            qty_by_product[pid] = qty_by_product.get(pid, 0.0) + (line.x_qty or 0.0)
+        for pid, ret_qty in qty_by_product.items():
+            stock_line = StockLine.search([
+                ('x_product_id', '=', pid),
                 ('x_location_id', '=', order.x_selling_location_id.id),
             ], limit=1)
             if stock_line:
-                stock_line.write({'x_qty': (stock_line.x_qty or 0.0) + (line.x_qty or 0.0)})
+                stock_line.write({'x_qty': (stock_line.x_qty or 0.0) + ret_qty})
             else:
-                env['x_es_stock_line'].create({
-                    'x_product_id': line.x_product_id.id,
+                StockLine.create({
+                    'x_product_id': pid,
                     'x_location_id': order.x_selling_location_id.id,
-                    'x_qty': line.x_qty or 0.0,
+                    'x_qty': ret_qty,
                 })
-        order.message_post(body='تم إلغاء الفاتورة وإعادة الكميات إلى المخزن وإلغاء المدفوعات المسجلة.')
+        order.message_post(body='تم إلغاء الفاتورة وإعادة الكميات إلى المخزن وتصفير المدفوعات المسجلة.')
     order.write({
         'x_state': 'cancelled',
         'x_amount_paid': 0.0,
@@ -1743,6 +1795,8 @@ for order in records:
             "name": "[ES] إعادة فاتورة البيع إلى مسودة",
             "model": "x_es_sale_order",
             "code": """
+if not (env.su or env.user.has_group('x_electrical_shop.group_es_manager') or env.user.has_group('base.group_system')):
+    raise UserError('صلاحية إعادة الفاتورة الملغاة إلى مسودة مقتصرة على مدير النظام فقط.')
 for order in records:
     if order.x_state != 'cancelled':
         raise UserError('يمكن إعادة الفواتير الملغاة فقط إلى المسودة.')
@@ -1775,8 +1829,9 @@ for transfer in records:
         qty_by_product[pid] = qty_by_product.get(pid, 0.0) + line.x_qty
 
     src_map = {}
+    StockLine = env['x_es_stock_line'].sudo()
     for pid, req_qty in qty_by_product.items():
-        src_line = env['x_es_stock_line'].search([
+        src_line = StockLine.search([
             ('x_product_id', '=', pid),
             ('x_location_id', '=', transfer.x_from_location_id.id),
         ], limit=1)
@@ -1793,14 +1848,14 @@ for transfer in records:
         src_line, avail = src_map[pid]
         src_line.write({'x_qty': avail - req_qty})
 
-        dst_line = env['x_es_stock_line'].search([
+        dst_line = StockLine.search([
             ('x_product_id', '=', pid),
             ('x_location_id', '=', transfer.x_to_location_id.id),
         ], limit=1)
         if dst_line:
             dst_line.write({'x_qty': (dst_line.x_qty or 0.0) + req_qty})
         else:
-            env['x_es_stock_line'].create({
+            StockLine.create({
                 'x_product_id': pid,
                 'x_location_id': transfer.x_to_location_id.id,
                 'x_qty': req_qty,
@@ -1843,7 +1898,8 @@ for rec in records:
     if (rec.x_qty_damaged or 0.0) <= 0:
         raise UserError('الكمية التالفة يجب أن تكون أكبر من صفر.')
 
-    stock_line = env['x_es_stock_line'].search([
+    StockLine = env['x_es_stock_line'].sudo()
+    stock_line = StockLine.search([
         ('x_product_id', '=', rec.x_product_id.id),
         ('x_location_id', '=', rec.x_location_id.id),
     ], limit=1)
@@ -1861,6 +1917,7 @@ for rec in records:
         'x_confirmed_date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'x_confirmed_by_id': env.user.id,
     })
+    rec.message_post(body='تم تأكيد خصم الكمية التالفة من المخزون بنجاح.')
 """.strip(),
         },
         {
@@ -1868,7 +1925,8 @@ for rec in records:
             "name": "[ES] تأكيد السداد وحفظ الدفعة",
             "model": "x_es_payment_wizard",
             "code": """
-if (record.x_payment_amount or 0.0) <= 0:
+pay_amt = round(record.x_payment_amount or 0.0, 2)
+if pay_amt <= 0.0:
     raise UserError('مبلغ الدفعة يجب أن يكون أكبر من صفر.')
 
 method_labels = {
@@ -1883,34 +1941,50 @@ if record.x_payment_type == 'sale':
     order = record.x_sale_order_id
     if not order:
         raise UserError('يرجى تحديد فاتورة البيع أولاً.')
-    if record.x_payment_amount > (order.x_amount_due or 0.0):
-        raise UserError('المبلغ المدفوع (' + str(record.x_payment_amount) + ') يتجاوز المتبقي على الفاتورة (' + str(order.x_amount_due) + ').')
-    order.write({'x_amount_paid': (order.x_amount_paid or 0.0) + record.x_payment_amount})
-    msg = (
-        '💵 <b>تم تسجيل دفعة عميل:</b> ' + ('%.2f' % record.x_payment_amount) + ' ج.م<br/>'
-        + '<b>طريقة الدفع:</b> ' + method_name + '<br/>'
-        + '<b>المتبقي الجديد:</b> ' + ('%.2f' % (order.x_amount_due or 0.0)) + ' ج.م<br/>'
-        + '<b>بواسطة:</b> ' + (env.user.name or '')
-    )
+    if order.x_state != 'completed':
+        raise UserError('لا يمكن تسجيل دفعة إلا على فاتورة بيع مكتملة فقط.')
+    due = round(order.x_amount_due or 0.0, 2)
+    if due <= 0.0:
+        raise UserError('هذه الفاتورة مسددة بالكامل ولا يوجد عليها مبلغ متبقٍ.')
+    if pay_amt > due + 0.005:
+        raise UserError('المبلغ المدفوع (' + ('{:,.2f}'.format(pay_amt)) + ') يتجاوز المتبقي على الفاتورة (' + ('{:,.2f}'.format(due)) + ').')
+    total = round(order.x_total_amount or 0.0, 2)
+    new_paid = min(total, round((order.x_amount_paid or 0.0) + pay_amt, 2))
+    order.write({'x_amount_paid': new_paid})
+    cur_sym = (order.x_currency_id.symbol or 'ج.م') if order.x_currency_id else 'ج.م'
+    lines = [
+        'تم تسجيل دفعة عميل: ' + ('{:,.2f}'.format(pay_amt)) + ' ' + cur_sym,
+        'طريقة الدفع: ' + method_name,
+        'المتبقي الجديد: ' + ('{:,.2f}'.format(round(order.x_amount_due or 0.0, 2))) + ' ' + cur_sym,
+        'بواسطة: ' + (env.user.name or ''),
+    ]
     if record.x_note:
-        msg += '<br/><b>ملاحظات:</b> ' + record.x_note
-    order.message_post(body=msg)
+        lines.append('ملاحظات: ' + record.x_note)
+    order.message_post(body='\\n'.join(lines))
 elif record.x_payment_type == 'purchase':
     order = record.x_purchase_order_id
     if not order:
         raise UserError('يرجى تحديد فاتورة الشراء أولاً.')
-    if record.x_payment_amount > (order.x_amount_due or 0.0):
-        raise UserError('المبلغ المدفوع (' + str(record.x_payment_amount) + ') يتجاوز المتبقي للمورد (' + str(order.x_amount_due) + ').')
-    order.write({'x_amount_paid': (order.x_amount_paid or 0.0) + record.x_payment_amount})
-    msg = (
-        '💳 <b>تم تسجيل سداد للمورد:</b> ' + ('%.2f' % record.x_payment_amount) + ' ج.م<br/>'
-        + '<b>طريقة الدفع:</b> ' + method_name + '<br/>'
-        + '<b>المتبقي الجديد:</b> ' + ('%.2f' % (order.x_amount_due or 0.0)) + ' ج.م<br/>'
-        + '<b>بواسطة:</b> ' + (env.user.name or '')
-    )
+    if order.x_state != 'confirmed':
+        raise UserError('لا يمكن تسجيل سداد إلا على فاتورة شراء مؤكدة فقط.')
+    due = round(order.x_amount_due or 0.0, 2)
+    if due <= 0.0:
+        raise UserError('هذه الفاتورة مسددة بالكامل ولا يوجد عليها مبلغ متبقٍ للمورد.')
+    if pay_amt > due + 0.005:
+        raise UserError('المبلغ المدفوع (' + ('{:,.2f}'.format(pay_amt)) + ') يتجاوز المتبقي للمورد (' + ('{:,.2f}'.format(due)) + ').')
+    total = round(order.x_total_amount or 0.0, 2)
+    new_paid = min(total, round((order.x_amount_paid or 0.0) + pay_amt, 2))
+    order.write({'x_amount_paid': new_paid})
+    cur_sym = (order.x_currency_id.symbol or 'ج.م') if order.x_currency_id else 'ج.م'
+    lines = [
+        'تم تسجيل سداد للمورد: ' + ('{:,.2f}'.format(pay_amt)) + ' ' + cur_sym,
+        'طريقة الدفع: ' + method_name,
+        'المتبقي الجديد: ' + ('{:,.2f}'.format(round(order.x_amount_due or 0.0, 2))) + ' ' + cur_sym,
+        'بواسطة: ' + (env.user.name or ''),
+    ]
     if record.x_note:
-        msg += '<br/><b>ملاحظات:</b> ' + record.x_note
-    order.message_post(body=msg)
+        lines.append('ملاحظات: ' + record.x_note)
+    order.message_post(body='\\n'.join(lines))
 
 action = {'type': 'ir.actions.act_window_close'}
 """.strip(),
@@ -1949,14 +2023,31 @@ def get_automation_definitions() -> List[Dict[str, Any]]:
     return [
         # ---- Sequences & Creation Defaults ----
         {
+            "name": "[ES] Auto Defaults - Partner",
+            "model": "x_es_partner",
+            "trigger": "on_create",
+            "code": """
+comp_cur_id = env.company.currency_id.id
+for rec in records:
+    if not rec.x_currency_id and comp_cur_id:
+        rec.write({'x_currency_id': comp_cur_id})
+""".strip(),
+        },
+        {
             "name": "[ES] Auto Sequence & Defaults - Product",
             "model": "x_es_product",
             "trigger": "on_create",
             "code": """
+comp_cur_id = env.company.currency_id.id
 for rec in records:
+    vals = {}
     if not rec.x_code or rec.x_code == 'New':
         seq = env['ir.sequence'].next_by_code('x_es_product')
-        rec.write({'x_code': seq or 'PRD-00000'})
+        vals['x_code'] = seq or 'PRD-00000'
+    if not rec.x_currency_id and comp_cur_id:
+        vals['x_currency_id'] = comp_cur_id
+    if vals:
+        rec.write(vals)
 """.strip(),
         },
         {
@@ -1965,6 +2056,7 @@ for rec in records:
             "trigger": "on_create",
             "code": """
 now_str = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+comp_cur_id = env.company.currency_id.id
 for rec in records:
     vals = {}
     if not rec.x_name or rec.x_name == 'New':
@@ -1973,6 +2065,8 @@ for rec in records:
         vals['x_date'] = now_str
     if not rec.x_user_id:
         vals['x_user_id'] = env.user.id
+    if not rec.x_currency_id and comp_cur_id:
+        vals['x_currency_id'] = comp_cur_id
     if vals:
         rec.write(vals)
 """.strip(),
@@ -1983,6 +2077,7 @@ for rec in records:
             "trigger": "on_create",
             "code": """
 now_str = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+comp_cur_id = env.company.currency_id.id
 for rec in records:
     vals = {}
     if not rec.x_name or rec.x_name == 'New':
@@ -1991,6 +2086,8 @@ for rec in records:
         vals['x_date'] = now_str
     if not rec.x_user_id:
         vals['x_user_id'] = env.user.id
+    if not rec.x_currency_id and comp_cur_id:
+        vals['x_currency_id'] = comp_cur_id
     if vals:
         rec.write(vals)
 """.strip(),
@@ -2095,6 +2192,8 @@ for rec in records:
             "trigger": "on_create_or_write",
             "code": """
 for rec in records:
+    if (rec.x_qty or 0.0) < 0:
+        raise UserError('لا يمكن أن تكون كمية المخزون سالبة.')
     if rec.x_product_id and rec.x_location_id:
         dup = env['x_es_stock_line'].search([
             ('x_product_id', '=', rec.x_product_id.id),
@@ -2126,15 +2225,53 @@ for rec in records:
 """.strip(),
         },
         {
+            "name": "[ES] Validate Sale Line Positive Qty & Price",
+            "model": "x_es_sale_line",
+            "trigger": "on_create_or_write",
+            "code": """
+for line in records:
+    if (line.x_qty or 0.0) <= 0:
+        raise UserError('الكمية يجب أن تكون أكبر من صفر.')
+    if (line.x_unit_price or 0.0) < 0:
+        raise UserError('سعر البيع للوحدة لا يمكن أن يكون سالباً.')
+""".strip(),
+        },
+        {
+            "name": "[ES] Validate Purchase Line Positive Qty & Price",
+            "model": "x_es_purchase_line",
+            "trigger": "on_create_or_write",
+            "code": """
+for line in records:
+    if (line.x_qty or 0.0) <= 0:
+        raise UserError('الكمية المشتراة يجب أن تكون أكبر من صفر.')
+    if (line.x_unit_price or 0.0) < 0:
+        raise UserError('سعر الشراء للوحدة لا يمكن أن يكون سالباً.')
+    if (line.x_sale_price or 0.0) < 0:
+        raise UserError('سعر البيع المقترح لا يمكن أن يكون سالباً.')
+""".strip(),
+        },
+        {
+            "name": "[ES] Validate Transfer Line Positive Qty",
+            "model": "x_es_stock_transfer_line",
+            "trigger": "on_create_or_write",
+            "code": """
+for line in records:
+    if (line.x_qty or 0.0) <= 0:
+        raise UserError('كمية التحويل يجب أن تكون أكبر من صفر.')
+""".strip(),
+        },
+        {
             "name": "[ES] Validate Purchase Amount Paid Bounds",
             "model": "x_es_purchase_order",
             "trigger": "on_create_or_write",
             "code": """
 for rec in records:
-    if (rec.x_amount_paid or 0.0) < 0:
+    paid = round(rec.x_amount_paid or 0.0, 2)
+    total = round(rec.x_total_amount or 0.0, 2)
+    if paid < -0.005:
         raise UserError('المبلغ المدفوع لا يمكن أن يكون سالباً.')
-    if (rec.x_amount_paid or 0.0) > (rec.x_total_amount or 0.0):
-        raise UserError('المبلغ المدفوع (' + str(rec.x_amount_paid) + ') يتجاوز إجمالي الفاتورة (' + str(rec.x_total_amount) + ').')
+    if paid > total + 0.005:
+        raise UserError('المبلغ المدفوع (' + ('{:,.2f}'.format(paid)) + ') يتجاوز إجمالي الفاتورة (' + ('{:,.2f}'.format(total)) + ').')
 """.strip(),
         },
         {
@@ -2143,10 +2280,12 @@ for rec in records:
             "trigger": "on_create_or_write",
             "code": """
 for rec in records:
-    if (rec.x_amount_paid or 0.0) < 0:
+    paid = round(rec.x_amount_paid or 0.0, 2)
+    total = round(rec.x_total_amount or 0.0, 2)
+    if paid < -0.005:
         raise UserError('المبلغ المدفوع لا يمكن أن يكون سالباً.')
-    if (rec.x_amount_paid or 0.0) > (rec.x_total_amount or 0.0):
-        raise UserError('المبلغ المدفوع (' + str(rec.x_amount_paid) + ') يتجاوز إجمالي الفاتورة (' + str(rec.x_total_amount) + ').')
+    if paid > total + 0.005:
+        raise UserError('المبلغ المدفوع (' + ('{:,.2f}'.format(paid)) + ') يتجاوز إجمالي الفاتورة (' + ('{:,.2f}'.format(total)) + ').')
 """.strip(),
         },
 
@@ -2172,6 +2311,16 @@ for order in records:
 """.strip(),
         },
         {
+            "name": "[ES] Guard Stock Transfer Unlink When Done",
+            "model": "x_es_stock_transfer",
+            "trigger": "on_unlink",
+            "code": """
+for transfer in records:
+    if transfer.x_state == 'done':
+        raise UserError('لا يمكن حذف التحويل المخزني المنفّذ [' + (transfer.x_name or '') + '].')
+""".strip(),
+        },
+        {
             "name": "[ES] Guard Damaged Item Unlink When Deducted",
             "model": "x_es_damaged_item",
             "trigger": "on_unlink",
@@ -2179,6 +2328,60 @@ for order in records:
 for rec in records:
     if rec.x_state == 'deducted':
         raise UserError('لا يمكن حذف سجل الإتلاف المؤكد [' + (rec.x_name or '') + '].')
+""".strip(),
+        },
+        {
+            "name": "[ES] Guard Sale Order Header Write When Non-Draft",
+            "model": "x_es_sale_order",
+            "trigger": "on_write",
+            "trigger_field_names": ["x_customer_id", "x_selling_location_id", "x_date"],
+            "code": """
+for order in records:
+    if order.x_state != 'draft':
+        raise UserError('لا يمكن تعديل العميل أو فرع البيع أو التاريخ بعد إتمام أو إلغاء الفاتورة.')
+""".strip(),
+        },
+        {
+            "name": "[ES] Guard Purchase Order Header Write When Non-Draft",
+            "model": "x_es_purchase_order",
+            "trigger": "on_write",
+            "trigger_field_names": ["x_vendor_id", "x_receiving_location_id", "x_date"],
+            "code": """
+for order in records:
+    if order.x_state != 'draft':
+        raise UserError('لا يمكن تعديل المورد أو موقع الاستلام أو التاريخ بعد تأكيد أو إلغاء الفاتورة.')
+""".strip(),
+        },
+        {
+            "name": "[ES] Guard Stock Transfer Header Write When Non-Draft",
+            "model": "x_es_stock_transfer",
+            "trigger": "on_write",
+            "trigger_field_names": ["x_from_location_id", "x_to_location_id", "x_date"],
+            "code": """
+for transfer in records:
+    if transfer.x_state != 'draft':
+        raise UserError('لا يمكن تعديل الموقع المصدر أو الوجهة أو التاريخ بعد تنفيذ أو إلغاء التحويل.')
+""".strip(),
+        },
+        {
+            "name": "[ES] Guard Damaged Item Write When Deducted",
+            "model": "x_es_damaged_item",
+            "trigger": "on_write",
+            "trigger_field_names": ["x_product_id", "x_location_id", "x_qty_damaged", "x_reason"],
+            "code": """
+for rec in records:
+    if rec.x_state == 'deducted':
+        raise UserError('لا يمكن تعديل بيانات سجل إتلاف بعد خصمه من المخزون.')
+""".strip(),
+        },
+        {
+            "name": "[ES] Guard Sale Line Create When Non-Draft",
+            "model": "x_es_sale_line",
+            "trigger": "on_create",
+            "code": """
+for line in records:
+    if line.x_order_id and line.x_order_id.x_state != 'draft':
+        raise UserError('لا يمكن إضافة بنود جديدة لفاتورة غير مسودة.')
 """.strip(),
         },
         {
@@ -2202,6 +2405,16 @@ for line in records:
 """.strip(),
         },
         {
+            "name": "[ES] Guard Purchase Line Create When Non-Draft",
+            "model": "x_es_purchase_line",
+            "trigger": "on_create",
+            "code": """
+for line in records:
+    if line.x_order_id and line.x_order_id.x_state != 'draft':
+        raise UserError('لا يمكن إضافة بنود جديدة لفاتورة شراء غير مسودة.')
+""".strip(),
+        },
+        {
             "name": "[ES] Guard Purchase Line Write When Non-Draft",
             "model": "x_es_purchase_line",
             "trigger": "on_write",
@@ -2219,6 +2432,16 @@ for line in records:
 for line in records:
     if line.x_order_id and line.x_order_id.x_state != 'draft':
         raise UserError('لا يمكن حذف بنود فاتورة غير مسودة.')
+""".strip(),
+        },
+        {
+            "name": "[ES] Guard Transfer Line Create When Non-Draft",
+            "model": "x_es_stock_transfer_line",
+            "trigger": "on_create",
+            "code": """
+for line in records:
+    if line.x_transfer_id and line.x_transfer_id.x_state != 'draft':
+        raise UserError('لا يمكن إضافة بنود جديدة لتحويل غير مسودة.')
 """.strip(),
         },
         {
@@ -2314,18 +2537,19 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "model": "x_es_partner",
             "type": "list",
             "arch": """<list class="text-center">
+    <field name="x_currency_id" column_invisible="1"/>
     <field name="x_name" string="الاسم"/>
-    <field name="x_phone" string="الهاتف"/>
+    <field name="x_phone" string="الهاتف" widget="phone"/>
     <field name="x_partner_type" string="النوع" widget="badge"
         decoration-success="x_partner_type == 'customer'"
         decoration-info="x_partner_type == 'vendor'"
         decoration-warning="x_partner_type == 'both'"/>
-    <field name="x_total_sales" string="إجمالي مشترياته"
+    <field name="x_total_sales" string="إجمالي مشترياته" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="إجمالي المبيعات"
         decoration-info="x_partner_type in ('customer','both')" optional="show"/>
-    <field name="x_total_sales_due" string="المتبقي عليه"
+    <field name="x_total_sales_due" string="المتبقي عليه" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="إجمالي المتبقي على العملاء"
         decoration-danger="x_total_sales_due &gt; 0"
         decoration-success="x_total_sales_due == 0" optional="show"/>
-    <field name="x_total_purchases_due" string="المتبقي له (موردين)"
+    <field name="x_total_purchases_due" string="المتبقي له (موردين)" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="إجمالي المستحق للموردين"
         decoration-danger="x_total_purchases_due &gt; 0" optional="show"/>
     <field name="x_priority" widget="priority" string="تصنيف"/>
 </list>""",
@@ -2336,6 +2560,9 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "type": "form",
             "arch": """<form>
     <sheet>
+        <field name="x_active" invisible="1"/>
+        <field name="x_currency_id" invisible="1"/>
+        <widget name="web_ribbon" title="مؤرشف" bg_color="bg-danger" invisible="x_active"/>
         <div class="oe_title">
             <h1>
                 <div class="d-flex">
@@ -2347,43 +2574,43 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
         <group>
             <group string="البيانات الأساسية">
                 <field name="x_partner_type" string="النوع" widget="radio" options="{'horizontal': true}"/>
-                <field name="x_phone" string="رقم الهاتف"/>
+                <field name="x_phone" string="رقم الهاتف" widget="phone"/>
                 <field name="x_address" string="العنوان"/>
             </group>
             <group string="ملخص الحساب المالي">
-                <field name="x_total_sales" string="إجمالي المبيعات" readonly="1"
+                <field name="x_total_sales" string="إجمالي المبيعات" widget="monetary" options="{'currency_field': 'x_currency_id'}" readonly="1"
                     invisible="x_partner_type == 'vendor'"/>
-                <field name="x_total_sales_paid" string="المسدد من العميل" readonly="1"
+                <field name="x_total_sales_paid" string="المسدد من العميل" widget="monetary" options="{'currency_field': 'x_currency_id'}" readonly="1"
                     invisible="x_partner_type == 'vendor'"/>
-                <field name="x_total_sales_due" string="المتبقي على العميل" readonly="1"
+                <field name="x_total_sales_due" string="المتبقي على العميل" widget="monetary" options="{'currency_field': 'x_currency_id'}" readonly="1"
                     decoration-danger="x_total_sales_due &gt; 0"
                     decoration-success="x_total_sales_due == 0"
                     class="fw-bold"
                     invisible="x_partner_type == 'vendor'"/>
-                <field name="x_total_purchases" string="إجمالي فواتير التوريد" readonly="1"
+                <field name="x_total_purchases" string="إجمالي فواتير التوريد" widget="monetary" options="{'currency_field': 'x_currency_id'}" readonly="1"
                     invisible="x_partner_type == 'customer'"/>
-                <field name="x_total_purchases_paid" string="المدفوع للمورد" readonly="1"
+                <field name="x_total_purchases_paid" string="المدفوع للمورد" widget="monetary" options="{'currency_field': 'x_currency_id'}" readonly="1"
                     invisible="x_partner_type == 'customer'"/>
-                <field name="x_total_purchases_due" string="المستحق للمورد" readonly="1"
+                <field name="x_total_purchases_due" string="المستحق للمورد" widget="monetary" options="{'currency_field': 'x_currency_id'}" readonly="1"
                     decoration-danger="x_total_purchases_due &gt; 0"
                     decoration-success="x_total_purchases_due == 0"
                     class="fw-bold"
                     invisible="x_partner_type == 'customer'"/>
-                <field name="x_total_due" string="صافي المديونية" readonly="1"
+                <field name="x_total_due" string="صافي المديونية" widget="monetary" options="{'currency_field': 'x_currency_id'}" readonly="1"
                     class="fw-bold"
                     invisible="x_partner_type != 'both'"/>
             </group>
         </group>
-        <field name="x_note" placeholder="ملاحظات..."/>
         <notebook>
             <page string="فواتير البيع" name="sales" invisible="x_partner_type == 'vendor'">
                 <field name="x_sale_order_ids" readonly="1">
                     <list>
+                        <field name="x_currency_id" column_invisible="1"/>
                         <field name="x_name" string="رقم الفاتورة"/>
                         <field name="x_date" string="التاريخ"/>
-                        <field name="x_total_amount" string="الإجمالي"/>
-                        <field name="x_amount_paid" string="المدفوع"/>
-                        <field name="x_amount_due" string="المتبقي"
+                        <field name="x_total_amount" string="الإجمالي" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+                        <field name="x_amount_paid" string="المدفوع" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+                        <field name="x_amount_due" string="المتبقي" widget="monetary" options="{'currency_field': 'x_currency_id'}"
                             decoration-danger="x_amount_due &gt; 0"
                             decoration-success="x_amount_due == 0"/>
                         <field name="x_state" string="الحالة" widget="badge"
@@ -2396,11 +2623,12 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             <page string="فواتير الشراء" name="purchases" invisible="x_partner_type == 'customer'">
                 <field name="x_purchase_order_ids" readonly="1">
                     <list>
+                        <field name="x_currency_id" column_invisible="1"/>
                         <field name="x_name" string="رقم الفاتورة"/>
                         <field name="x_date" string="التاريخ"/>
-                        <field name="x_total_amount" string="الإجمالي"/>
-                        <field name="x_amount_paid" string="المدفوع"/>
-                        <field name="x_amount_due" string="المتبقي"
+                        <field name="x_total_amount" string="الإجمالي" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+                        <field name="x_amount_paid" string="المدفوع" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+                        <field name="x_amount_due" string="المتبقي" widget="monetary" options="{'currency_field': 'x_currency_id'}"
                             decoration-danger="x_amount_due &gt; 0"
                             decoration-success="x_amount_due == 0"/>
                         <field name="x_state" string="الحالة" widget="badge"
@@ -2409,6 +2637,9 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                             decoration-danger="x_state == 'cancelled'"/>
                     </list>
                 </field>
+            </page>
+            <page string="ملاحظات" name="notes">
+                <field name="x_note" placeholder="ملاحظات حول العميل أو المورد..."/>
             </page>
         </notebook>
     </sheet>
@@ -2422,12 +2653,16 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": """<search>
     <field name="x_name" string="الاسم"/>
     <field name="x_phone" string="الهاتف"/>
+    <field name="x_address" string="العنوان"/>
     <separator/>
     <filter name="filter_customer" string="العملاء" domain="[('x_partner_type','in',['customer','both'])]"/>
     <filter name="filter_vendor" string="الموردون" domain="[('x_partner_type','in',['vendor','both'])]"/>
     <separator/>
-    <filter name="filter_has_due" string="لديه رصيد متبقي" domain="[('x_total_sales_due','&gt;',0)]"/>
+    <filter name="filter_has_due" string="عليه متبقي (عملاء)" domain="[('x_total_sales_due','&gt;',0)]"/>
+    <filter name="filter_vendor_due" string="له مستحقات (موردين)" domain="[('x_total_purchases_due','&gt;',0)]"/>
     <filter name="filter_favorite" string="مميز" domain="[('x_priority','=','1')]"/>
+    <separator/>
+    <filter name="filter_archived" string="مؤرشف" domain="[('x_active','=',False)]"/>
     <group>
         <filter name="group_type" string="النوع" context="{'group_by':'x_partner_type'}"/>
     </group>
@@ -2440,14 +2675,15 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "model": "x_es_product",
             "type": "list",
             "arch": """<list class="text-center">
+    <field name="x_currency_id" column_invisible="1"/>
     <field name="x_code" string="الكود"/>
     <field name="x_name" string="اسم المنتج"/>
-    <field name="x_barcode" string="الباركود"/>
+    <field name="x_barcode" string="الباركود" optional="show"/>
     <field name="x_brand" string="الماركة" optional="show"/>
     <field name="x_category" string="الفئة" optional="show"/>
-    <field name="x_cost_price" string="سعر التكلفة (AVCO)"/>
-    <field name="x_sale_price" string="سعر البيع"/>
-    <field name="x_total_qty" string="إجمالي المخزون"
+    <field name="x_cost_price" string="سعر التكلفة (AVCO)" widget="monetary" options="{'currency_field': 'x_currency_id'}" optional="show"/>
+    <field name="x_sale_price" string="سعر البيع" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+    <field name="x_total_qty" string="إجمالي المخزون" sum="إجمالي الوحدات"
         decoration-danger="x_total_qty == 0"
         decoration-warning="x_total_qty &gt; 0 and x_total_qty &lt; 5"
         decoration-success="x_total_qty &gt;= 5"/>
@@ -2462,7 +2698,9 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <field name="x_name"/>
     <field name="x_code"/>
     <field name="x_brand"/>
+    <field name="x_category"/>
     <field name="x_barcode"/>
+    <field name="x_currency_id"/>
     <field name="x_sale_price"/>
     <field name="x_cost_price"/>
     <field name="x_total_qty"/>
@@ -2470,25 +2708,29 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <field name="x_priority"/>
     <templates>
         <t t-name="card" class="flex-row gap-2">
-            <aside class="d-flex align-items-center justify-content-center" style="width: 60px;">
+            <aside class="d-flex align-items-center justify-content-center" style="width: 68px;">
                 <field name="x_image" widget="image" options="{'img_class': 'rounded object-fit-contain'}" invisible="not x_image"/>
-                <div invisible="x_image" class="bg-light rounded d-flex align-items-center justify-content-center w-100" style="height:60px;">
-                    <i class="fa fa-bolt fa-2x text-warning"/>
+                <div invisible="x_image" class="bg-light rounded d-flex align-items-center justify-content-center w-100" style="height:68px;">
+                    <i class="fa fa-plug fa-2x text-muted"/>
                 </div>
             </aside>
-            <main class="ps-2">
-                <strong class="o_kanban_record_title">
-                    <field name="x_name"/>
-                </strong>
+            <main class="ps-2 flex-grow-1">
+                <div class="d-flex justify-content-between align-items-start gap-1">
+                    <strong class="o_kanban_record_title">
+                        <field name="x_name"/>
+                    </strong>
+                    <field name="x_priority" widget="priority"/>
+                </div>
                 <div class="text-muted" style="font-size:11px;">
                     <field name="x_brand"/>
+                    <span invisible="not x_category"> · <field name="x_category"/></span>
                     <span invisible="not x_barcode"> | <field name="x_barcode"/></span>
                 </div>
-                <div class="mt-1">
-                    <span class="badge bg-success text-white me-1">
-                        بيع: <field name="x_sale_price"/> ج.م
+                <div class="mt-2 d-flex flex-wrap gap-1 align-items-center">
+                    <span class="badge text-bg-success">
+                        <field name="x_sale_price" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
                     </span>
-                    <span t-attf-class="badge #{record.x_total_qty.raw_value == 0 ? 'bg-danger' : record.x_total_qty.raw_value &lt; 5 ? 'bg-warning' : 'bg-info'} text-white">
+                    <span t-attf-class="badge #{record.x_total_qty.raw_value == 0 ? 'text-bg-danger' : record.x_total_qty.raw_value &lt; 5 ? 'text-bg-warning' : 'text-bg-info'}">
                         متاح: <field name="x_total_qty"/>
                     </span>
                 </div>
@@ -2504,9 +2746,11 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": f"""<form>
     <header>
         <button name="{btn['product_print_barcode']}" type="action"
-            string="🏷️ طباعة لاصقة الباركود" class="btn-primary"/>
+            string="طباعة لاصقة الباركود" icon="fa-barcode" class="btn-primary"/>
     </header>
     <sheet>
+        <field name="x_currency_id" invisible="1"/>
+        <widget name="web_ribbon" title="مؤرشف" bg_color="bg-danger" invisible="x_active"/>
         <field name="x_image" widget="image" class="oe_avatar" options="{{'preview_image': 'x_image', 'size': [90,90]}}"/>
         <div class="oe_title">
             <h1>
@@ -2525,8 +2769,8 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                 <field name="x_active" string="نشط"/>
             </group>
             <group string="الأسعار والمخزون">
-                <field name="x_cost_price" string="سعر التكلفة (AVCO)" readonly="1"/>
-                <field name="x_sale_price" string="سعر البيع للجمهور"/>
+                <field name="x_cost_price" string="سعر التكلفة (AVCO)" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"/>
+                <field name="x_sale_price" string="سعر البيع للجمهور" widget="monetary" options="{{'currency_field': 'x_currency_id'}}"/>
                 <field name="x_total_qty" string="إجمالي الرصيد (كل الفروع والمخازن)" readonly="1"
                     decoration-danger="x_total_qty == 0"
                     decoration-warning="x_total_qty &gt; 0 and x_total_qty &lt; 5"
@@ -2534,19 +2778,20 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                     class="fw-bold"/>
             </group>
         </group>
-        <field name="x_note" placeholder="ملاحظات ومواصفات الجهاز..."/>
         <notebook>
             <page string="أرصدة المخزون حسب الموقع" name="stock">
                 <field name="x_stock_line_ids" readonly="1">
                     <list>
-                        <field name="x_product_id" string="اسم المنتج"/>
                         <field name="x_location_id" string="الموقع / الفرع"/>
-                        <field name="x_qty" string="الكمية المتوفرة"
+                        <field name="x_qty" string="الكمية المتوفرة" sum="إجمالي الكمية"
                             decoration-danger="x_qty == 0"
                             decoration-warning="x_qty &gt; 0 and x_qty &lt; 5"
                             decoration-success="x_qty &gt;= 5"/>
                     </list>
                 </field>
+            </page>
+            <page string="ملاحظات ومواصفات" name="notes">
+                <field name="x_note" placeholder="ملاحظات ومواصفات الجهاز..."/>
             </page>
         </notebook>
     </sheet>
@@ -2567,7 +2812,9 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <filter name="filter_out_of_stock" string="نفدت الكمية" domain="[('x_total_qty','=',0)]"/>
     <filter name="filter_low_stock" string="كمية منخفضة (أقل من 5)" domain="[('x_total_qty','&gt;',0),('x_total_qty','&lt;',5)]"/>
     <filter name="filter_favorite" string="مميز" domain="[('x_priority','=','1')]"/>
+    <separator/>
     <filter name="filter_active" string="نشط" domain="[('x_active','=',True)]"/>
+    <filter name="filter_archived" string="مؤرشف" domain="[('x_active','=',False)]"/>
     <group>
         <filter name="group_brand" string="الماركة" context="{'group_by':'x_brand'}"/>
         <filter name="group_category" string="الفئة" context="{'group_by':'x_category'}"/>
@@ -2581,7 +2828,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": """<list string="أرصدة المخزون التفصيلية" create="false" delete="false" edit="false">
     <field name="x_product_id" string="اسم المنتج"/>
     <field name="x_location_id" string="الموقع / الفرع"/>
-    <field name="x_qty" string="الكمية المتوفرة"
+    <field name="x_qty" string="الكمية المتوفرة" sum="إجمالي الكمية"
         decoration-danger="x_qty == 0"
         decoration-warning="x_qty &gt; 0 and x_qty &lt; 5"
         decoration-success="x_qty &gt;= 5"/>
@@ -2624,6 +2871,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "type": "form",
             "arch": """<form>
     <sheet>
+        <widget name="web_ribbon" title="مؤرشف" bg_color="bg-danger" invisible="x_active"/>
         <div class="oe_title">
             <h1><field name="x_name" placeholder="اسم الموقع..."/></h1>
         </div>
@@ -2631,22 +2879,40 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             <field name="x_location_type" string="نوع الموقع" widget="radio" options="{'horizontal': true}"/>
             <field name="x_active" string="نشط"/>
         </group>
-        <field name="x_note" placeholder="ملاحظات..."/>
         <notebook>
             <page string="المخزون الحالي" name="stock">
                 <field name="x_stock_line_ids" readonly="1">
                     <list>
                         <field name="x_product_id" string="المنتج"/>
-                        <field name="x_qty" string="الكمية"
+                        <field name="x_qty" string="الكمية" sum="إجمالي الكمية"
                             decoration-danger="x_qty == 0"
                             decoration-warning="x_qty &gt; 0 and x_qty &lt; 5"
                             decoration-success="x_qty &gt;= 5"/>
                     </list>
                 </field>
             </page>
+            <page string="ملاحظات" name="notes">
+                <field name="x_note" placeholder="ملاحظات حول الفرع أو المخزن..."/>
+            </page>
         </notebook>
     </sheet>
 </form>""",
+        },
+        {
+            "name": "x_es_location.search",
+            "model": "x_es_location",
+            "type": "search",
+            "arch": """<search>
+    <field name="x_name" string="اسم الموقع"/>
+    <separator/>
+    <filter name="filter_branch" string="الفروع والمعارض" domain="[('x_location_type','=','branch')]"/>
+    <filter name="filter_warehouse" string="المخازن" domain="[('x_location_type','=','warehouse')]"/>
+    <separator/>
+    <filter name="filter_archived" string="مؤرشف" domain="[('x_active','=',False)]"/>
+    <group>
+        <filter name="group_type" string="نوع الموقع" context="{'group_by':'x_location_type'}"/>
+    </group>
+</search>""",
         },
         {
             "name": "x_es_stock_transfer.list",
@@ -2674,17 +2940,19 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": f"""<form>
     <header>
         <button name="{btn['transfer_confirm']}" type="action"
-            string="✅ تأكيد التحويل" class="btn-success"
+            string="تأكيد التحويل" icon="fa-check" class="btn-success"
             invisible="x_state != 'draft'"/>
         <button name="{btn['transfer_cancel']}" type="action"
-            string="إلغاء" class="btn-danger"
+            string="إلغاء" icon="fa-times" class="btn-danger"
             invisible="x_state != 'draft'"/>
         <button name="{btn['transfer_reset_draft']}" type="action"
-            string="إعادة إلى مسودة" class="btn-warning"
+            string="إعادة إلى مسودة" icon="fa-undo" class="btn-warning"
             invisible="x_state != 'cancelled'"/>
         <field name="x_state" widget="statusbar" statusbar_visible="draft,done,cancelled"/>
     </header>
     <sheet>
+        <widget name="web_ribbon" title="تم التحويل" bg_color="bg-success" invisible="x_state != 'done'"/>
+        <widget name="web_ribbon" title="ملغي" bg_color="bg-secondary" invisible="x_state != 'cancelled'"/>
         <div class="oe_title">
             <h1><field name="x_name" readonly="1"/></h1>
         </div>
@@ -2695,22 +2963,28 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                 <field name="x_to_location_id" string="إلى الموقع" options="{{'no_create': True}}"
                     readonly="x_state != 'draft'"/>
             </group>
-            <group string="بيانات إضافية">
+            <group string="بيانات التحويل">
                 <field name="x_date" string="تاريخ التحويل" readonly="x_state != 'draft'"/>
                 <field name="x_user_id" string="المسؤول" readonly="1"/>
             </group>
         </group>
-        <field name="x_note" placeholder="ملاحظات..." readonly="x_state != 'draft'"/>
-        <field name="x_line_ids" readonly="x_state != 'draft'">
-            <list editable="bottom">
-                <field name="x_product_id" string="المنتج" options="{{'no_create': True, 'no_quick_create': True}}"/>
-                <field name="x_qty" string="الكمية"/>
-                <field name="x_available_qty" string="المتوفر بالمصدر" readonly="1"
-                    decoration-danger="x_available_qty == 0"
-                    decoration-warning="x_available_qty &gt; 0 and x_available_qty &lt; x_qty"
-                    decoration-success="x_available_qty &gt;= x_qty"/>
-            </list>
-        </field>
+        <notebook>
+            <page string="المنتجات المحولة" name="lines">
+                <field name="x_line_ids" readonly="x_state != 'draft'">
+                    <list editable="bottom">
+                        <field name="x_product_id" string="المنتج" options="{{'no_create': True, 'no_quick_create': True}}"/>
+                        <field name="x_qty" string="الكمية" sum="إجمالي المحول"/>
+                        <field name="x_available_qty" string="المتوفر بالمصدر" readonly="1"
+                            decoration-danger="x_available_qty == 0"
+                            decoration-warning="x_available_qty &gt; 0 and x_available_qty &lt; x_qty"
+                            decoration-success="x_available_qty &gt;= x_qty"/>
+                    </list>
+                </field>
+            </page>
+            <page string="ملاحظات" name="notes">
+                <field name="x_note" placeholder="ملاحظات التحويل..." readonly="x_state != 'draft'"/>
+            </page>
+        </notebook>
     </sheet>
     <chatter/>
 </form>""",
@@ -2727,10 +3001,13 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <filter name="filter_draft" string="مسودة" domain="[('x_state','=','draft')]"/>
     <filter name="filter_done" string="تم التحويل" domain="[('x_state','=','done')]"/>
     <filter name="filter_cancelled" string="ملغي" domain="[('x_state','=','cancelled')]"/>
+    <separator/>
+    <filter name="filter_date" string="التاريخ" date="x_date"/>
     <group>
         <filter name="group_from" string="الموقع المصدر" context="{'group_by':'x_from_location_id'}"/>
         <filter name="group_to" string="الموقع الوجهة" context="{'group_by':'x_to_location_id'}"/>
         <filter name="group_state" string="الحالة" context="{'group_by':'x_state'}"/>
+        <filter name="group_date" string="الشهر" context="{'group_by':'x_date:month'}"/>
     </group>
 </search>""",
         },
@@ -2746,7 +3023,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <field name="x_name" string="المرجع"/>
     <field name="x_product_id" string="المنتج التالف"/>
     <field name="x_location_id" string="الموقع"/>
-    <field name="x_qty_damaged" string="الكمية التالفة"/>
+    <field name="x_qty_damaged" string="الكمية التالفة" sum="إجمالي التوالف"/>
     <field name="x_date" string="تاريخ التسجيل"/>
     <field name="x_confirmed_date" string="تاريخ الخصم" optional="show"/>
     <field name="x_user_id" string="المسؤول" optional="show"/>
@@ -2762,7 +3039,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": f"""<form>
     <header>
         <button name="{btn['damaged_confirm']}" type="action"
-            string="⚠️ تأكيد الخصم من المخزون" class="btn-danger"
+            string="تأكيد الخصم من المخزون" icon="fa-exclamation-triangle" class="btn-danger"
             invisible="x_state != 'draft'"
             confirm="هل أنت متأكد من خصم هذه الكمية التالفة؟ هذا الإجراء لا يمكن التراجع عنه!"/>
         <field name="x_state" widget="statusbar" statusbar_visible="draft,deducted"/>
@@ -2770,17 +3047,11 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <sheet>
         <widget name="web_ribbon" title="تم الخصم" bg_color="bg-success" invisible="x_state != 'deducted'"/>
         <widget name="web_ribbon" title="مسودة" bg_color="bg-warning" invisible="x_state != 'draft'"/>
-        <div class="row">
-            <div class="col-9">
-                <div class="oe_title">
-                    <label for="x_name"/>
-                    <h1><field name="x_name" readonly="1"/></h1>
-                </div>
-            </div>
-            <div class="col-3 text-end">
-                <field name="x_image" widget="image" options="{{'preview_image': 'x_image', 'size': [100, 100]}}"
-                    invisible="x_state != 'deducted'"/>
-            </div>
+        <field name="x_image" widget="image" class="oe_avatar" options="{{'preview_image': 'x_image', 'size': [100, 100]}}"
+            readonly="x_state == 'deducted'"/>
+        <div class="oe_title">
+            <label for="x_name"/>
+            <h1><field name="x_name" readonly="1"/></h1>
         </div>
         <group>
             <group string="تفاصيل التلف">
@@ -2800,14 +3071,12 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                 <field name="x_confirmed_by_id" string="تم الخصم بواسطة" readonly="1" invisible="x_state != 'deducted'"/>
             </group>
         </group>
-        <group string="سبب الإتلاف">
-            <field name="x_reason" nolabel="1" placeholder="اكتب سبب الإتلاف بالتفصيل..."
-                readonly="x_state == 'deducted'"/>
-        </group>
-        <group string="صورة التلف" invisible="x_state == 'deducted'">
-            <field name="x_image" widget="image" nolabel="1" options="{{'preview_image': 'x_image'}}"
-                readonly="x_state == 'deducted'"/>
-        </group>
+        <notebook>
+            <page string="سبب الإتلاف / العيب" name="reason">
+                <field name="x_reason" placeholder="اكتب سبب الإتلاف بالتفصيل..."
+                    readonly="x_state == 'deducted'"/>
+            </page>
+        </notebook>
     </sheet>
     <chatter/>
 </form>""",
@@ -2823,9 +3092,12 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <separator/>
     <filter name="filter_draft" string="مسودة" domain="[('x_state','=','draft')]"/>
     <filter name="filter_deducted" string="تم الخصم" domain="[('x_state','=','deducted')]"/>
+    <separator/>
+    <filter name="filter_date" string="تاريخ التسجيل" date="x_date"/>
     <group>
         <filter name="group_product" string="المنتج" context="{'group_by':'x_product_id'}"/>
         <filter name="group_location" string="الموقع" context="{'group_by':'x_location_id'}"/>
+        <filter name="group_date" string="الشهر" context="{'group_by':'x_date:month'}"/>
     </group>
 </search>""",
         },
@@ -2839,16 +3111,18 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     decoration-success="x_state == 'confirmed'"
     decoration-warning="x_state == 'draft'"
     decoration-danger="x_state == 'cancelled'">
+    <field name="x_currency_id" column_invisible="1"/>
     <field name="x_name" string="رقم الفاتورة"/>
     <field name="x_vendor_id" string="المورد"/>
     <field name="x_receiving_location_id" string="موقع الاستلام"/>
     <field name="x_date" string="التاريخ"/>
-    <field name="x_total_amount" string="الإجمالي" sum="الإجمالي"/>
-    <field name="x_amount_paid" string="المدفوع" sum="المدفوع"
+    <field name="x_user_id" string="المسؤول" optional="hide"/>
+    <field name="x_total_amount" string="الإجمالي" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="الإجمالي"/>
+    <field name="x_amount_paid" string="المدفوع" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="المدفوع"
         decoration-danger="x_amount_paid == 0"
         decoration-warning="x_amount_paid &gt; 0 and x_amount_paid &lt; x_total_amount"
         decoration-success="x_amount_paid == x_total_amount"/>
-    <field name="x_amount_due" string="المتبقي" sum="المتبقي"
+    <field name="x_amount_due" string="المتبقي" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="المتبقي"
         decoration-danger="x_amount_due &gt; 0"
         decoration-success="x_amount_due == 0"/>
     <field name="x_payment_state" string="حالة السداد" widget="badge"
@@ -2868,20 +3142,21 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": f"""<form>
     <header>
         <button name="{btn['purchase_confirm']}" type="action"
-            string="✅ تأكيد الاستلام وتحديث التكلفة (AVCO)" class="btn-success"
+            string="تأكيد الاستلام وتحديث التكلفة (AVCO)" icon="fa-check" class="btn-success"
             invisible="x_state != 'draft'"/>
         <button name="{btn['purchase_register_payment']}" type="action"
-            string="💳 سداد دفعة للمورد" class="btn-primary"
+            string="سداد دفعة للمورد" icon="fa-credit-card" class="btn-primary"
             invisible="x_state != 'confirmed' or x_amount_due &lt;= 0"/>
         <button name="{btn['purchase_cancel']}" type="action"
-            string="إلغاء الفاتورة" class="btn-danger"
+            string="إلغاء الفاتورة" icon="fa-times" class="btn-danger"
             invisible="x_state != 'draft'"/>
         <button name="{btn['purchase_reset_draft']}" type="action"
-            string="إعادة إلى مسودة" class="btn-warning"
+            string="إعادة إلى مسودة" icon="fa-undo" class="btn-warning"
             invisible="x_state != 'cancelled'"/>
         <field name="x_state" widget="statusbar" statusbar_visible="draft,confirmed,cancelled"/>
     </header>
     <sheet>
+        <field name="x_currency_id" invisible="1"/>
         <widget name="web_ribbon" title="مسددة بالكامل" bg_color="bg-success"
             invisible="x_state != 'confirmed' or x_payment_state != 'paid'"/>
         <widget name="web_ribbon" title="سداد جزئي" bg_color="bg-warning"
@@ -2898,36 +3173,41 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                 <field name="x_vendor_id" string="المورد" options="{{'no_create': True}}" readonly="x_state != 'draft'"/>
                 <field name="x_receiving_location_id" string="موقع الاستلام" options="{{'no_create': True}}" readonly="x_state != 'draft'"/>
                 <field name="x_date" string="التاريخ" readonly="x_state != 'draft'"/>
-                <field name="x_user_id" string="المسؤول" readonly="1"/>
             </group>
-            <group string="الملخص المالي">
-                <field name="x_total_amount" string="إجمالي الفاتورة" readonly="1" class="fw-bold"/>
-                <field name="x_amount_paid" string="المدفوع" readonly="1"/>
-                <field name="x_amount_due" string="المتبقي للمورد" readonly="1"
-                    decoration-danger="x_amount_due &gt; 0"
-                    decoration-success="x_amount_due == 0"
-                    class="fw-bold"/>
+            <group string="حالة السداد والتأكيد">
                 <field name="x_payment_state" string="حالة السداد" widget="badge" readonly="1"
                     decoration-success="x_payment_state == 'paid'"
                     decoration-warning="x_payment_state == 'partial'"
                     decoration-danger="x_payment_state == 'not_paid'"/>
+                <field name="x_user_id" string="المسؤول" readonly="1"/>
+                <field name="x_confirmed_date" string="تاريخ التأكيد" readonly="1" invisible="x_state != 'confirmed'"/>
             </group>
         </group>
-        <field name="x_note" placeholder="ملاحظات الشراء..." readonly="x_state != 'draft'"/>
-        <field name="x_line_ids" readonly="x_state != 'draft'">
-            <list editable="bottom">
-                <field name="x_product_id" string="المنتج" options="{{'no_create': True, 'no_quick_create': True}}"/>
-                <field name="x_qty" string="الكمية"/>
-                <field name="x_unit_price" string="سعر الشراء للوحدة"/>
-                <field name="x_sale_price" string="سعر البيع المقترح"/>
-                <field name="x_subtotal" string="الإجمالي الفرعي" readonly="1"/>
-            </list>
-        </field>
-        <group class="oe_subtotal_footer oe_right">
-            <field name="x_total_amount" string="إجمالي الفاتورة" readonly="1"/>
-            <field name="x_amount_paid" string="المدفوع" readonly="1"/>
-            <field name="x_amount_due" string="المتبقي" readonly="1" class="oe_subtotal_footer_separator"/>
-        </group>
+        <notebook>
+            <page string="بنود الفاتورة" name="lines">
+                <field name="x_line_ids" readonly="x_state != 'draft'">
+                    <list editable="bottom">
+                        <field name="x_currency_id" column_invisible="1"/>
+                        <field name="x_product_id" string="المنتج" options="{{'no_create': True, 'no_quick_create': True}}"/>
+                        <field name="x_qty" string="الكمية"/>
+                        <field name="x_unit_price" string="سعر الشراء للوحدة" widget="monetary" options="{{'currency_field': 'x_currency_id'}}"/>
+                        <field name="x_sale_price" string="سعر البيع المقترح" widget="monetary" options="{{'currency_field': 'x_currency_id'}}"/>
+                        <field name="x_subtotal" string="الإجمالي الفرعي" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"/>
+                    </list>
+                </field>
+                <group class="oe_subtotal_footer oe_right">
+                    <field name="x_total_amount" string="إجمالي الفاتورة" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"/>
+                    <field name="x_amount_paid" string="المدفوع" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"/>
+                    <field name="x_amount_due" string="المتبقي للمورد" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"
+                        decoration-danger="x_amount_due &gt; 0"
+                        decoration-success="x_amount_due == 0"
+                        class="oe_subtotal_footer_separator fw-bold"/>
+                </group>
+            </page>
+            <page string="معلومات إضافية" name="other_info">
+                <field name="x_note" placeholder="ملاحظات الشراء..." readonly="x_state != 'draft'"/>
+            </page>
+        </notebook>
     </sheet>
     <chatter/>
 </form>""",
@@ -2946,11 +3226,13 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <filter name="filter_cancelled" string="ملغاة" domain="[('x_state','=','cancelled')]"/>
     <separator/>
     <filter name="filter_has_due" string="لديها متبقي للمورد" domain="[('x_amount_due','&gt;',0),('x_state','=','confirmed')]"/>
+    <filter name="filter_date" string="التاريخ" date="x_date"/>
     <group>
         <filter name="group_vendor" string="المورد" context="{'group_by':'x_vendor_id'}"/>
         <filter name="group_location" string="موقع الاستلام" context="{'group_by':'x_receiving_location_id'}"/>
         <filter name="group_user" string="المسؤول" context="{'group_by':'x_user_id'}"/>
         <filter name="group_state" string="الحالة" context="{'group_by':'x_state'}"/>
+        <filter name="group_date" string="الشهر" context="{'group_by':'x_date:month'}"/>
     </group>
 </search>""",
         },
@@ -2964,17 +3246,18 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     decoration-success="x_state == 'completed'"
     decoration-warning="x_state == 'draft'"
     decoration-danger="x_state == 'cancelled'">
+    <field name="x_currency_id" column_invisible="1"/>
     <field name="x_name" string="رقم الفاتورة"/>
     <field name="x_customer_id" string="العميل"/>
     <field name="x_selling_location_id" string="الفرع"/>
     <field name="x_date" string="التاريخ"/>
     <field name="x_user_id" string="الكاشير" optional="show"/>
-    <field name="x_total_amount" string="الإجمالي" sum="الإجمالي"/>
-    <field name="x_amount_paid" string="المدفوع" sum="المدفوع"
+    <field name="x_total_amount" string="الإجمالي" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="الإجمالي"/>
+    <field name="x_amount_paid" string="المدفوع" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="المدفوع"
         decoration-danger="x_amount_paid == 0 and x_state == 'completed'"
         decoration-warning="x_amount_paid &gt; 0 and x_amount_due &gt; 0"
         decoration-success="x_amount_due == 0 and x_state == 'completed'"/>
-    <field name="x_amount_due" string="المتبقي" sum="المتبقي"
+    <field name="x_amount_due" string="المتبقي" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="المتبقي"
         decoration-danger="x_amount_due &gt; 0"
         decoration-success="x_amount_due == 0"/>
     <field name="x_payment_state" string="حالة السداد" widget="badge"
@@ -2994,24 +3277,27 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": f"""<form>
     <header>
         <button name="{btn['sale_complete']}" type="action"
-            string="✅ إتمام البيع وخصم المخزون" class="btn-success"
+            string="إتمام البيع وخصم المخزون" icon="fa-check" class="btn-success"
             invisible="x_state != 'draft'"/>
         <button name="{btn['sale_register_payment']}" type="action"
-            string="💵 تسجيل دفعة نقدية" class="btn-primary"
+            string="تسجيل دفعة عميل" icon="fa-money" class="btn-primary"
             invisible="x_state != 'completed' or x_amount_due &lt;= 0"/>
         <button name="{btn['sale_print_receipt']}" type="action"
-            string="🖨️ طباعة إيصال (80mm)" class="btn-info"
+            string="طباعة إيصال (80mm)" icon="fa-print" class="btn-info"
             invisible="x_state != 'completed'"/>
         <button name="{btn['sale_cancel']}" type="action"
-            string="إلغاء الفاتورة" class="btn-danger"
+            string="إلغاء الفاتورة" icon="fa-times" class="btn-danger"
+            groups="x_electrical_shop.group_es_manager"
             invisible="x_state != 'completed'"
-            confirm="هل أنت متأكد من إلغاء الفاتورة؟ سيتم إعادة الكميات للمخزون وإلغاء المدفوعات المسجلة."/>
+            confirm="هل أنت متأكد من إلغاء الفاتورة؟ سيتم إعادة الكميات للمخزون وتصفير المدفوعات المسجلة."/>
         <button name="{btn['sale_reset_draft']}" type="action"
-            string="إعادة إلى مسودة" class="btn-warning"
+            string="إعادة إلى مسودة" icon="fa-undo" class="btn-warning"
+            groups="x_electrical_shop.group_es_manager"
             invisible="x_state != 'cancelled'"/>
         <field name="x_state" widget="statusbar" statusbar_visible="draft,completed,cancelled"/>
     </header>
     <sheet>
+        <field name="x_currency_id" invisible="1"/>
         <widget name="web_ribbon" title="مدفوع بالكامل" bg_color="bg-success"
             invisible="x_state != 'completed' or x_payment_state != 'paid'"/>
         <widget name="web_ribbon" title="مدفوع جزئياً" bg_color="bg-warning"
@@ -3028,43 +3314,48 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                 <field name="x_customer_id" string="العميل" options="{{'no_create': True}}" readonly="x_state != 'draft'"/>
                 <field name="x_selling_location_id" string="فرع البيع" options="{{'no_create': True}}" readonly="x_state != 'draft'"/>
                 <field name="x_date" string="التاريخ والوقت" readonly="x_state != 'draft'"/>
-                <field name="x_user_id" string="الكاشير" readonly="1"/>
             </group>
-            <group string="الملخص المالي">
-                <field name="x_total_amount" string="إجمالي الفاتورة" readonly="1" class="fw-bold"/>
-                <field name="x_amount_paid" string="المدفوع" readonly="1"/>
-                <field name="x_amount_due" string="المتبقي" readonly="1"
-                    decoration-danger="x_amount_due &gt; 0"
-                    decoration-success="x_amount_due == 0"
-                    class="fw-bold"/>
+            <group string="حالة السداد والكاشير">
                 <field name="x_payment_state" string="حالة السداد" widget="badge" readonly="1"
                     decoration-success="x_payment_state == 'paid'"
                     decoration-warning="x_payment_state == 'partial'"
                     decoration-danger="x_payment_state == 'not_paid'"/>
+                <field name="x_user_id" string="الكاشير" readonly="1"/>
+                <field name="x_completed_date" string="تاريخ الإتمام" readonly="1" invisible="x_state != 'completed'"/>
             </group>
         </group>
-        <field name="x_note" placeholder="ملاحظات الطلب..." readonly="x_state != 'draft'"/>
-        <group string="🔍 مسح الباركود السريع" invisible="x_state != 'draft'">
+        <group string="مسح الباركود السريع" invisible="x_state != 'draft'">
             <field name="x_barcode_scan" string="امسح أو اكتب الباركود" nolabel="1"
                 placeholder="امسح الباركود بالماسح لإضافة المنتج تلقائياً..."/>
         </group>
-        <field name="x_line_ids" readonly="x_state != 'draft'">
-            <list editable="bottom">
-                <field name="x_product_id" string="المنتج" options="{{'no_create': True, 'no_quick_create': True}}"/>
-                <field name="x_qty" string="الكمية"/>
-                <field name="x_available_qty" string="المتوفر بالفرع" readonly="1"
-                    decoration-danger="x_available_qty == 0"
-                    decoration-warning="x_available_qty &gt; 0 and x_available_qty &lt; x_qty"
-                    decoration-success="x_available_qty &gt;= x_qty"/>
-                <field name="x_unit_price" string="سعر البيع"/>
-                <field name="x_subtotal" string="الإجمالي الفرعي" readonly="1"/>
-            </list>
-        </field>
-        <group class="oe_subtotal_footer oe_right">
-            <field name="x_total_amount" string="إجمالي الفاتورة" readonly="1"/>
-            <field name="x_amount_paid" string="المدفوع" readonly="1"/>
-            <field name="x_amount_due" string="المتبقي" readonly="1" class="oe_subtotal_footer_separator"/>
-        </group>
+        <notebook>
+            <page string="بنود الفاتورة" name="lines">
+                <field name="x_line_ids" readonly="x_state != 'draft'">
+                    <list editable="bottom">
+                        <field name="x_currency_id" column_invisible="1"/>
+                        <field name="x_product_id" string="المنتج" options="{{'no_create': True, 'no_quick_create': True}}"/>
+                        <field name="x_qty" string="الكمية"/>
+                        <field name="x_available_qty" string="المتوفر بالفرع" readonly="1"
+                            decoration-danger="x_available_qty == 0"
+                            decoration-warning="x_available_qty &gt; 0 and x_available_qty &lt; x_qty"
+                            decoration-success="x_available_qty &gt;= x_qty"/>
+                        <field name="x_unit_price" string="سعر البيع" widget="monetary" options="{{'currency_field': 'x_currency_id'}}"/>
+                        <field name="x_subtotal" string="الإجمالي الفرعي" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"/>
+                    </list>
+                </field>
+                <group class="oe_subtotal_footer oe_right">
+                    <field name="x_total_amount" string="إجمالي الفاتورة" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"/>
+                    <field name="x_amount_paid" string="المدفوع" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"/>
+                    <field name="x_amount_due" string="المتبقي" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"
+                        decoration-danger="x_amount_due &gt; 0"
+                        decoration-success="x_amount_due == 0"
+                        class="oe_subtotal_footer_separator fw-bold"/>
+                </group>
+            </page>
+            <page string="معلومات إضافية" name="other_info">
+                <field name="x_note" placeholder="ملاحظات الطلب..." readonly="x_state != 'draft'"/>
+            </page>
+        </notebook>
     </sheet>
     <chatter/>
 </form>""",
@@ -3085,12 +3376,15 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <filter name="filter_not_paid" string="غير مدفوعة" domain="[('x_payment_state','=','not_paid'),('x_state','=','completed')]"/>
     <filter name="filter_partial" string="مدفوعة جزئياً" domain="[('x_payment_state','=','partial')]"/>
     <filter name="filter_paid" string="مدفوعة بالكامل" domain="[('x_payment_state','=','paid')]"/>
+    <separator/>
+    <filter name="filter_date" string="التاريخ" date="x_date"/>
     <group>
         <filter name="group_customer" string="العميل" context="{'group_by':'x_customer_id'}"/>
         <filter name="group_location" string="الفرع" context="{'group_by':'x_selling_location_id'}"/>
         <filter name="group_user" string="الكاشير" context="{'group_by':'x_user_id'}"/>
         <filter name="group_state" string="الحالة" context="{'group_by':'x_state'}"/>
         <filter name="group_payment" string="حالة السداد" context="{'group_by':'x_payment_state'}"/>
+        <filter name="group_date" string="الشهر" context="{'group_by':'x_date:month'}"/>
     </group>
 </search>""",
         },
@@ -3102,6 +3396,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "type": "form",
             "arch": f"""<form string="تسجيل دفعة نقدية / بنكية">
     <sheet>
+        <field name="x_currency_id" invisible="1"/>
         <div class="alert alert-info text-center" role="alert">
             <strong>نافذة سداد الدفعات المالية</strong> — تسجيل الدفعات النقدية والتحويلات للعملاء والموردين
         </div>
@@ -3109,19 +3404,21 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             <group string="بيانات الفاتورة">
                 <field name="x_payment_type" widget="radio" options="{{'horizontal': true}}"/>
                 <field name="x_sale_order_id"
+                    domain="[('x_state', '=', 'completed'), ('x_amount_due', '&gt;', 0)]"
                     invisible="x_payment_type != 'sale'"
                     required="x_payment_type == 'sale'"
                     options="{{'no_create': True}}"/>
                 <field name="x_purchase_order_id"
+                    domain="[('x_state', '=', 'confirmed'), ('x_amount_due', '&gt;', 0)]"
                     invisible="x_payment_type != 'purchase'"
                     required="x_payment_type == 'purchase'"
                     options="{{'no_create': True}}"/>
                 <field name="x_partner_id" readonly="1" string="الطرف المستفيد"/>
             </group>
             <group string="الملخص المالي">
-                <field name="x_total_amount" readonly="1" string="إجمالي الفاتورة"/>
-                <field name="x_amount_paid_previously" readonly="1" string="المدفوع مسبقاً"/>
-                <field name="x_amount_due" readonly="1" string="المتبقي المستحق"
+                <field name="x_total_amount" readonly="1" string="إجمالي الفاتورة" widget="monetary" options="{{'currency_field': 'x_currency_id'}}"/>
+                <field name="x_amount_paid_previously" readonly="1" string="المدفوع مسبقاً" widget="monetary" options="{{'currency_field': 'x_currency_id'}}"/>
+                <field name="x_amount_due" readonly="1" string="المتبقي المستحق" widget="monetary" options="{{'currency_field': 'x_currency_id'}}"
                     decoration-danger="x_amount_due &gt; 0"
                     decoration-success="x_amount_due == 0"/>
             </group>
@@ -3129,7 +3426,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
         <separator string="بيانات الدفعة الحالية"/>
         <group>
             <group>
-                <field name="x_payment_amount" string="المبلغ المسدد الآن" class="fw-bold text-success"/>
+                <field name="x_payment_amount" string="المبلغ المسدد الآن" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" class="fw-bold text-success"/>
                 <field name="x_payment_method" string="طريقة الدفع" widget="radio"/>
             </group>
             <group>
@@ -3140,7 +3437,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     </sheet>
     <footer>
         <button name="{btn['payment_confirm']}" type="action"
-            string="✅ تأكيد السداد وحفظ الدفعة" class="btn-success"/>
+            string="تأكيد السداد وحفظ الدفعة" icon="fa-check" class="btn-success"/>
         <button string="إلغاء" class="btn-secondary" special="cancel"/>
     </footer>
 </form>""",
@@ -3151,6 +3448,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "type": "form",
             "arch": f"""<form string="طباعة ملصقات الباركود">
     <sheet>
+        <field name="x_currency_id" invisible="1"/>
         <div class="alert alert-info text-center" role="alert">
             <strong>طباعة باركود للمنتجات</strong> — مخصص لطابعات الباركود الحرارية (مقاس 38 × 25 مم)
         </div>
@@ -3159,7 +3457,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                 <field name="x_product_id" options="{{'no_create': True}}"/>
                 <field name="x_code" readonly="1"/>
                 <field name="x_barcode" readonly="1"/>
-                <field name="x_sale_price" readonly="1"/>
+                <field name="x_sale_price" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"/>
             </group>
             <group string="إعدادات الطباعة">
                 <field name="x_qty_to_print" widget="integer" class="fw-bold text-primary"/>
@@ -3178,7 +3476,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     </sheet>
     <footer>
         <button name="{btn['barcode_wizard_print']}" type="action"
-            string="🖨️ طباعة الملصقات الآن" class="btn-primary"/>
+            string="طباعة الملصقات الآن" icon="fa-print" class="btn-primary"/>
         <button string="إلغاء" class="btn-secondary" special="cancel"/>
     </footer>
 </form>""",
@@ -3194,7 +3492,6 @@ def get_window_action_definitions(search_views: Dict[str, int]) -> List[Dict[str
             "res_model": "x_es_sale_order",
             "view_mode": "list,form",
             "search_view_id": search_views.get("x_es_sale_order"),
-            "context": "{'search_default_filter_draft': 1}",
             "help": "<p class='o_view_nocontent_smiling_face'>قم بإنشاء أول فاتورة بيع / نقطة بيع جديدة!</p><p>يمكنك تسجيل عمليات البيع ومسح الباركود وخصم المخزون فورياً مع طباعة إيصالات حرارية.</p>",
         },
         {
@@ -3203,7 +3500,6 @@ def get_window_action_definitions(search_views: Dict[str, int]) -> List[Dict[str
             "res_model": "x_es_purchase_order",
             "view_mode": "list,form",
             "search_view_id": search_views.get("x_es_purchase_order"),
-            "context": "{'search_default_filter_draft': 1}",
             "help": "<p class='o_view_nocontent_smiling_face'>قم بإنشاء أول فاتورة مشتريات وتوريد جديدة!</p><p>يمكنك استلام البضائع من الموردين وتحديث التكلفة (AVCO) وزيادة أرصدة المخازن فورياً.</p>",
         },
         {
@@ -3228,6 +3524,7 @@ def get_window_action_definitions(search_views: Dict[str, int]) -> List[Dict[str
             "name": "الفروع والمخازن",
             "res_model": "x_es_location",
             "view_mode": "list,form",
+            "search_view_id": search_views.get("x_es_location"),
             "help": "<p class='o_view_nocontent_smiling_face'>قم بإضافة أول فرع أو مخزن جديد!</p><p>يمكنك تعريف المعارض والفروع والمستودعات ومتابعة أرصدة كل موقع بدقة.</p>",
         },
         {
@@ -3236,7 +3533,6 @@ def get_window_action_definitions(search_views: Dict[str, int]) -> List[Dict[str
             "res_model": "x_es_stock_transfer",
             "view_mode": "list,form",
             "search_view_id": search_views.get("x_es_stock_transfer"),
-            "context": "{'search_default_filter_draft': 1}",
             "help": "<p class='o_view_nocontent_smiling_face'>قم بإنشاء أول أمر تحويل بضاعة بين الفروع والمخازن!</p><p>يتم التحقق اللحظي من توفر الرصيد في الموقع المصدر قبل تحويله تلقائياً للوجهة.</p>",
         },
         {
@@ -3671,7 +3967,57 @@ class ElectricalShopDeployer:
                 self.client.write("res.groups", [mgr_gid], {user_field: [[4, uid] for uid in sorted(mgr_uids)]})
 
         self.group_ids = {"user": user_gid, "manager": mgr_gid}
+        # Register stable XMLIDs for groups (enables standard groups="x_electrical_shop.group_es_manager" & has_group())
+        for xml_name, gid in (("group_es_user", user_gid), ("group_es_manager", mgr_gid)):
+            imd = self.client.search_read(
+                "ir.model.data",
+                [["module", "=", MODULE_NS], ["name", "=", xml_name]],
+                fields=["id", "res_id"],
+                limit=1,
+            )
+            if imd:
+                if int(imd[0]["res_id"]) != gid:
+                    self.client.write("ir.model.data", [int(imd[0]["id"])], {"model": "res.groups", "res_id": gid})
+            else:
+                self.client.create(
+                    "ir.model.data",
+                    {"module": MODULE_NS, "name": xml_name, "model": "res.groups", "res_id": gid},
+                )
         return self.group_ids
+
+    def ensure_company_currency(self) -> Optional[int]:
+        """Resolve active company currency, register ir.default for x_currency_id, and backfill existing records."""
+        currency_id: Optional[int] = None
+        try:
+            companies = self.client.search_read("res.company", [], fields=["currency_id"], limit=1)
+            if companies and companies[0].get("currency_id"):
+                val = companies[0]["currency_id"]
+                currency_id = int(val[0] if isinstance(val, (list, tuple)) else val)
+        except OdooAPIError:
+            currency_id = None
+
+        if not currency_id:
+            try:
+                egp = self.client.search("res.currency", [["name", "=", "EGP"]], limit=1)
+                if egp:
+                    currency_id = int(egp[0])
+            except OdooAPIError:
+                currency_id = None
+
+        if not currency_id:
+            return None
+
+        currency_models = ("x_es_partner", "x_es_product", "x_es_purchase_order", "x_es_sale_order")
+        for mname in currency_models:
+            self.ensure_default(mname, "x_currency_id", currency_id)
+            try:
+                empty_ids = self.client.search(mname, [["x_currency_id", "=", False]])
+                if empty_ids:
+                    self.client.write(mname, empty_ids, {"x_currency_id": currency_id})
+                    self.log(f"[CURRENCY] Backfilled x_currency_id={currency_id} on {len(empty_ids)} {mname} record(s).")
+            except OdooAPIError as exc:
+                self.log(f"[WARN] Could not backfill x_currency_id on {mname}: {exc}")
+        return currency_id
 
     def restrict_non_es_root_menus(self, es_root_ids: List[int]) -> int:
         """Hide all non-Electrical-Shop root menus from regular users (restrict to base.group_system)."""
@@ -4111,6 +4457,7 @@ class ElectricalShopDeployer:
             ("x_es_barcode_label_line", "x_qty", 1),
         ]:
             self.ensure_default(model_name, field_name, val)
+        self.ensure_company_currency()
 
         # 5. Paper Formats, QWeb Templates & Reports
         self.log("[5/8] Creating/updating paper formats, QWeb templates, and reports...")

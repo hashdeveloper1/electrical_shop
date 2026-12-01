@@ -7,6 +7,7 @@ Runs completely offline with a stateful in-memory mock Odoo 20 server.
 """
 
 import ast
+import datetime
 import re
 import unittest
 import xml.etree.ElementTree as ET
@@ -57,7 +58,12 @@ class MockOdoo20Client:
         "ir.ui.menu": {f: {} for f in ("id", "name", "parent_id", "action", "sequence", "group_ids", "web_icon_data")},
         "ir.model.data": {f: {} for f in ("id", "module", "name", "model", "res_id")},
         "res.users": {f: {} for f in ("id", "name", "login")},
-        "res.company": {f: {} for f in ("id", "name", "external_report_layout_id")},
+        "res.currency": {f: {} for f in ("id", "name", "symbol")},
+        "res.company": {f: {} for f in ("id", "name", "external_report_layout_id", "currency_id")},
+        "x_es_partner": {f: {} for f in ("id", "x_name", "x_currency_id")},
+        "x_es_product": {f: {} for f in ("id", "x_name", "x_currency_id")},
+        "x_es_purchase_order": {f: {} for f in ("id", "x_name", "x_currency_id")},
+        "x_es_sale_order": {f: {} for f in ("id", "x_name", "x_currency_id")},
     }
 
     VALID_OPERATIONS = {"crud", "cru", "crd", "cud", "rud", "cr", "cu", "cd", "ru", "rd", "ud", "c", "r", "u", "d"}
@@ -96,7 +102,8 @@ class MockOdoo20Client:
         self.tables["ir.ui.menu"][9] = {"id": 9, "name": "Settings", "parent_id": False, "group_ids": [5]}
         self.tables["ir.ui.menu"][90] = {"id": 90, "name": "Electrical Shop", "parent_id": False, "group_ids": [1]}
         self.tables["ir.ui.menu"][91] = {"id": 91, "name": "نقطة البيع", "parent_id": 90, "group_ids": [1]}
-        self.tables["res.company"][1] = {"id": 1, "name": "Mock Co", "external_report_layout_id": False}
+        self.tables["res.currency"][74] = {"id": 74, "name": "EGP", "symbol": "ج.م"}
+        self.tables["res.company"][1] = {"id": 1, "name": "Mock Co", "external_report_layout_id": False, "currency_id": [74, "EGP"]}
         self.tables["ir.ui.view"][210] = {
             "id": 210,
             "name": "external_layout_standard",
@@ -303,6 +310,7 @@ class TestElectricalShopRPC(unittest.TestCase):
             self.assertTrue(pf.get("disable_shrinking"), f"disable_shrinking must be True on {pf['name']}")
 
         forbidden_tokens = ["<tree", "</tree>", "attrs=", "oe_chatter", "kanban-box", "kanban_image"]
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
         for v in views:
             arch = v["arch"]
             for tok in forbidden_tokens:
@@ -310,7 +318,53 @@ class TestElectricalShopRPC(unittest.TestCase):
             if v["type"] == "search":
                 self.assertNotIn("<group string=", arch, f"Invalid <group string=...> in search view {v['name']}")
                 self.assertNotIn("expand=", arch, f"Invalid expand= in search view {v['name']}")
-            ET.fromstring(arch)
+            root = ET.fromstring(arch)
+
+            # Buttons must use native Odoo FontAwesome icons, not Unicode emojis
+            for btn_el in root.iter("button"):
+                btn_str = btn_el.attrib.get("string", "")
+                self.assertIsNone(emoji_re.search(btn_str), f"Emoji found in button {btn_str!r} in {v['name']}")
+
+            # Every view using widget="monetary" must declare x_currency_id in scope
+            if 'widget="monetary"' in arch:
+                self.assertIn('name="x_currency_id"', arch, f"Missing x_currency_id in monetary view {v['name']}")
+                if v["type"] == "list":
+                    self.assertIn('name="x_currency_id" column_invisible="1"', arch, f"List view {v['name']} must hide x_currency_id with column_invisible='1'")
+
+            # Form views must not declare duplicate top-level fields (outside nested <list> subviews)
+            if v["type"] == "form":
+                top_fields: List[str] = []
+
+                def collect_top_fields(elem: ET.Element) -> None:
+                    for child in elem:
+                        if child.tag == "list":
+                            continue
+                        if child.tag == "field" and "name" in child.attrib:
+                            top_fields.append(child.attrib["name"])
+                        collect_top_fields(child)
+
+                collect_top_fields(root)
+                self.assertEqual(
+                    len(top_fields),
+                    len(set(top_fields)),
+                    f"Duplicate top-level fields in {v['name']}: {top_fields}",
+                )
+
+            # Sale cancel & reset draft buttons must be restricted to manager group
+            if v["name"] == "x_es_sale_order.form":
+                cancel_id = str(dummy_btns["sale_cancel"])
+                reset_id = str(dummy_btns["sale_reset_draft"])
+                btns_by_name = {b.attrib.get("name"): b for b in root.iter("button")}
+                self.assertEqual(btns_by_name[cancel_id].attrib.get("groups"), "x_electrical_shop.group_es_manager")
+                self.assertEqual(btns_by_name[reset_id].attrib.get("groups"), "x_electrical_shop.group_es_manager")
+
+        # Window actions must show all sales/purchases/transfers by default (not draft-only) and include location search
+        search_map = {v["model"]: idx + 1 for idx, v in enumerate(views) if v["type"] == "search"}
+        self.assertIn("x_es_location", search_map, "x_es_location must have a search view")
+        wa_by_key = {wa["key"]: wa for wa in mod.get_window_action_definitions(search_map)}
+        for key in ("sale_order", "purchase_order", "stock_transfer"):
+            self.assertNotIn("search_default_filter_draft", wa_by_key[key].get("context", ""))
+        self.assertEqual(wa_by_key["location"]["search_view_id"], search_map["x_es_location"])
 
         for q in qwebs:
             self.assertNotIn("t-esc=", q["arch"], f"Deprecated Odoo QWeb t-esc= found in {q['key']}")
@@ -332,7 +386,7 @@ class TestElectricalShopRPC(unittest.TestCase):
             stripped_self = code.replace("self.env[", "")
             self.assertNotIn("env[", stripped_self, f"Bare env[] in compute for {model_name}.{field_name}")
 
-        # 2. Server actions & automations must parse cleanly and not use import / ValidationError / top-level return
+        # 2. Server actions & automations must parse cleanly and not use import / ValidationError / top-level return / raw HTML in message_post
         for act in mod.get_button_server_actions():
             tree = ast.parse(act["code"])
             for node in ast.walk(tree):
@@ -340,12 +394,178 @@ class TestElectricalShopRPC(unittest.TestCase):
             for top_node in tree.body:
                 self.assertNotIsInstance(top_node, ast.Return, f"Top-level return in {act['key']}")
             self.assertNotIn("ValidationError", act["code"], f"ValidationError used in {act['key']}")
+            for html_tok in ("<b>", "</b>", "<br/>", "<br>"):
+                self.assertNotIn(html_tok, act["code"], f"Raw HTML {html_tok!r} in server action {act['key']}")
 
         for auto in mod.get_automation_definitions():
             tree = ast.parse(auto["code"])
             for node in ast.walk(tree):
                 self.assertNotIsInstance(node, (ast.Import, ast.ImportFrom), f"Import found in {auto['name']}")
             self.assertNotIn("ValidationError", auto["code"], f"ValidationError used in {auto['name']}")
+
+    def test_phase1_failure_modes_and_business_logic(self):
+        """Execute real safe_eval action & automation snippets against lightweight fake ORM records."""
+
+        class FakeUserError(Exception):
+            pass
+
+        class FakeRecord:
+            def __init__(self, **kwargs: Any):
+                self._posts: List[str] = []
+                for k, v in kwargs.items():
+                    setattr(self, k, v)
+
+            def write(self, vals: Dict[str, Any]) -> None:
+                for k, v in vals.items():
+                    setattr(self, k, v)
+                if hasattr(self, "_on_write"):
+                    self._on_write()
+
+            def message_post(self, body: str = "") -> None:
+                self._posts.append(body)
+
+        class FakeStockModel:
+            def __init__(self, lines: List[FakeRecord]):
+                self.lines = lines
+                self.sudo_called = False
+
+            def sudo(self):
+                self.sudo_called = True
+                return self
+
+            def search(self, domain: List[Any], limit: int = 0):
+                conds = {d[0]: d[2] for d in domain if d[1] == "="}
+                for ln in self.lines:
+                    if ln.x_product_id == conds.get("x_product_id") and ln.x_location_id == conds.get("x_location_id"):
+                        return ln
+                return None
+
+            def create(self, vals: Dict[str, Any]):
+                rec = FakeRecord(**vals)
+                self.lines.append(rec)
+                return rec
+
+        class FakeUser:
+            def __init__(self, name: str, groups: set):
+                self.id = 10
+                self.name = name
+                self._groups = groups
+
+            def has_group(self, xmlid: str) -> bool:
+                return xmlid in self._groups
+
+        class FakeEnv:
+            def __init__(self, models: Dict[str, Any], user: FakeUser, su: bool = False):
+                self._models = models
+                self.user = user
+                self.su = su
+
+            def __getitem__(self, name: str):
+                return self._models[name]
+
+        actions = {a["key"]: a["code"] for a in mod.get_button_server_actions()}
+        autos = {a["name"]: a["code"] for a in mod.get_automation_definitions()}
+
+        def run_code(code: str, env: Any, records: Optional[List[Any]] = None, record: Any = None):
+            ns = {
+                "env": env,
+                "records": records if records is not None else ([record] if record is not None else []),
+                "record": record,
+                "UserError": FakeUserError,
+                "datetime": datetime,
+            }
+            exec(code, ns)
+            return ns
+
+        # 1) Payment on draft or cancelled sale order MUST fail
+        cur = FakeRecord(id=74, symbol="ج.م")
+        draft_sale = FakeRecord(id=1, x_state="draft", x_total_amount=300.30, x_amount_paid=0.0, x_amount_due=300.30, x_currency_id=cur)
+        env_cashier = FakeEnv({}, FakeUser("Cashier", {"x_electrical_shop.group_es_user"}))
+        wiz_draft = FakeRecord(x_payment_type="sale", x_sale_order_id=draft_sale, x_purchase_order_id=None, x_payment_amount=100.0, x_payment_method="cash", x_note="")
+        with self.assertRaises(FakeUserError):
+            run_code(actions["payment_confirm"], env_cashier, record=wiz_draft)
+
+        # 2) Fractional partial payments (100.10 + 200.20 = 300.30) succeed cleanly with plain-text Chatter (no HTML!)
+        comp_sale = FakeRecord(id=2, x_state="completed", x_total_amount=300.30, x_amount_paid=0.0, x_amount_due=300.30, x_currency_id=cur)
+        comp_sale._on_write = lambda: setattr(comp_sale, "x_amount_due", max(0.0, round(comp_sale.x_total_amount - comp_sale.x_amount_paid, 2)))
+        wiz1 = FakeRecord(x_payment_type="sale", x_sale_order_id=comp_sale, x_purchase_order_id=None, x_payment_amount=100.10, x_payment_method="wallet", x_note="دفعة أولى")
+        run_code(actions["payment_confirm"], env_cashier, record=wiz1)
+        self.assertAlmostEqual(comp_sale.x_amount_paid, 100.10, places=2)
+        self.assertAlmostEqual(comp_sale.x_amount_due, 200.20, places=2)
+        self.assertNotIn("<b>", comp_sale._posts[-1])
+        self.assertNotIn("<br/>", comp_sale._posts[-1])
+        self.assertIn("100.10", comp_sale._posts[-1])
+
+        wiz2 = FakeRecord(x_payment_type="sale", x_sale_order_id=comp_sale, x_purchase_order_id=None, x_payment_amount=200.20, x_payment_method="cash", x_note="")
+        run_code(actions["payment_confirm"], env_cashier, record=wiz2)
+        self.assertAlmostEqual(comp_sale.x_amount_paid, 300.30, places=2)
+        self.assertAlmostEqual(comp_sale.x_amount_due, 0.0, places=2)
+
+        # Overpayment after full payment MUST fail
+        wiz3 = FakeRecord(x_payment_type="sale", x_sale_order_id=comp_sale, x_purchase_order_id=None, x_payment_amount=1.0, x_payment_method="cash", x_note="")
+        with self.assertRaises(FakeUserError):
+            run_code(actions["payment_confirm"], env_cashier, record=wiz3)
+
+        # 3) Double-click Confirm on completed sale MUST fail
+        with self.assertRaises(FakeUserError):
+            run_code(actions["sale_complete"], env_cashier, records=[comp_sale])
+
+        # 4) Cashier CANNOT cancel completed sale; Manager CAN and returns stock via sudo()
+        loc = FakeRecord(id=1, x_name="فرع مدينة نصر")
+        prod = FakeRecord(id=10, x_name="ثلاجة شارب", x_total_qty=5.0, x_cost_price=10000.0, x_sale_price=12000.0)
+        stock_model = FakeStockModel([FakeRecord(x_product_id=10, x_location_id=1, x_qty=5.0)])
+        comp_sale.x_selling_location_id = loc
+        comp_sale.x_line_ids = [FakeRecord(x_product_id=prod, x_qty=2.0)]
+        env_cashier_stock = FakeEnv({"x_es_stock_line": stock_model}, FakeUser("Cashier", {"x_electrical_shop.group_es_user"}))
+        with self.assertRaises(FakeUserError):
+            run_code(actions["sale_cancel"], env_cashier_stock, records=[comp_sale])
+
+        env_mgr_stock = FakeEnv({"x_es_stock_line": stock_model}, FakeUser("Manager", {"x_electrical_shop.group_es_manager"}))
+        run_code(actions["sale_cancel"], env_mgr_stock, records=[comp_sale])
+        self.assertTrue(stock_model.sudo_called)
+        self.assertEqual(comp_sale.x_state, "cancelled")
+        self.assertEqual(comp_sale.x_amount_paid, 0.0)
+        self.assertEqual(stock_model.lines[0].x_qty, 7.0)
+
+        # 5) purchase_confirm validates all lines BEFORE mutating stock and computes aggregated AVCO for duplicate lines
+        stock_model2 = FakeStockModel([FakeRecord(x_product_id=10, x_location_id=1, x_qty=2.0)])
+        prod2 = FakeRecord(id=10, x_name="غسالة", x_total_qty=2.0, x_cost_price=100.0, x_sale_price=150.0)
+        bad_po = FakeRecord(
+            id=5, x_state="draft", x_receiving_location_id=loc,
+            x_line_ids=[
+                FakeRecord(x_product_id=prod2, x_qty=2.0, x_unit_price=200.0, x_sale_price=0.0),
+                FakeRecord(x_product_id=prod2, x_qty=0.0, x_unit_price=200.0, x_sale_price=0.0),
+            ],
+        )
+        env_po = FakeEnv({"x_es_stock_line": stock_model2}, FakeUser("Cashier", {"x_electrical_shop.group_es_user"}))
+        with self.assertRaises(FakeUserError):
+            run_code(actions["purchase_confirm"], env_po, records=[bad_po])
+        self.assertEqual(stock_model2.lines[0].x_qty, 2.0, "Failed PO must not mutate stock")
+
+        good_po = FakeRecord(
+            id=6, x_state="draft", x_receiving_location_id=loc,
+            x_line_ids=[
+                FakeRecord(x_product_id=prod2, x_qty=1.0, x_unit_price=200.0, x_sale_price=0.0),
+                FakeRecord(x_product_id=prod2, x_qty=1.0, x_unit_price=400.0, x_sale_price=450.0),
+            ],
+        )
+        run_code(actions["purchase_confirm"], env_po, records=[good_po])
+        # Old: 2 * 100 = 200; New: 1*200 + 1*400 = 600 -> Total 800 / 4 = 200.0
+        self.assertEqual(good_po.x_state, "confirmed")
+        self.assertEqual(stock_model2.lines[0].x_qty, 4.0)
+        self.assertEqual(prod2.x_cost_price, 200.0)
+        self.assertEqual(prod2.x_sale_price, 450.0)
+
+        # 6) Guard automations block: line create on non-draft, done transfer unlink, negative stock, non-draft header write
+        done_sale = FakeRecord(x_state="completed", x_name="POS-2026-00001")
+        with self.assertRaises(FakeUserError):
+            run_code(autos["[ES] Guard Sale Line Create When Non-Draft"], env_cashier, records=[FakeRecord(x_order_id=done_sale)])
+        with self.assertRaises(FakeUserError):
+            run_code(autos["[ES] Guard Sale Order Header Write When Non-Draft"], env_cashier, records=[done_sale])
+        with self.assertRaises(FakeUserError):
+            run_code(autos["[ES] Guard Stock Transfer Unlink When Done"], env_cashier, records=[FakeRecord(x_state="done", x_name="TRF-1")])
+        with self.assertRaises(FakeUserError):
+            run_code(autos["[ES] Validate Unique Product Per Location Stock Line"], env_cashier, records=[FakeRecord(id=1, x_qty=-1.0, x_product_id=None, x_location_id=None)])
 
     def test_end_to_end_deploy_verify_idempotency_and_cleanup(self):
         mock = MockOdoo20Client()
@@ -356,7 +576,20 @@ class TestElectricalShopRPC(unittest.TestCase):
         self.assertEqual(summary["sequences"], 5)
         self.assertEqual(summary["acls"], 28)
         self.assertEqual(len(mock.tables["ir.access"]), 28)
-        self.assertEqual(len(mock.defaults), 27)
+        self.assertEqual(len(mock.defaults), 31)
+        # Verify stock_line ACL is read-only for Cashier (user) and full CRUD for Manager
+        stock_model_id = deployer.model_ids["x_es_stock_line"]
+        stock_acls = {a["group_id"]: a["operation"] for a in mock.tables["ir.access"].values() if a["model_id"] == stock_model_id}
+        self.assertEqual(stock_acls[deployer.group_ids["user"]], "r")
+        self.assertEqual(stock_acls[deployer.group_ids["manager"]], "crud")
+        # Verify group XMLIDs were registered in ir.model.data
+        group_xmlids = {
+            (d["module"], d["name"]): d["res_id"]
+            for d in mock.tables["ir.model.data"].values()
+            if d["model"] == "res.groups"
+        }
+        self.assertEqual(group_xmlids[(mod.MODULE_NS, "group_es_user")], deployer.group_ids["user"])
+        self.assertEqual(group_xmlids[(mod.MODULE_NS, "group_es_manager")], deployer.group_ids["manager"])
         for acl in mock.tables["ir.access"].values():
             self.assertIn(acl["operation"], MockOdoo20Client.VALID_OPERATIONS)
         self.assertEqual(summary["reports"], 3)

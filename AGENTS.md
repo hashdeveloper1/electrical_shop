@@ -36,7 +36,7 @@ This repository is the single source of truth for the standalone **Electrical Sh
 - `deploy_electrical_shop_rpc.py`: Pure Python 3 standard-library deployer (zero third-party dependencies). Builds and maintains the entire standalone `x_es_*` system on Odoo 20 Enterprise without requiring standard Sales, Inventory, Purchase, POS, or Invoicing apps.
   - Supports `--protocol auto|json2|web|jsonrpc|xmlrpc` (use `--protocol web` for educational/trial Odoo Online instances such as `https://edu-hashtech.odoo.com`).
   - Key flags: `--check`, `--verify-only`, `--reports-only`, `--menus-and-security-only`, `--single-root`, `--no-hide-other-menus`, `--cleanup --yes`.
-  - Current baseline: 14 `x_es_*` models, 5 sequences, 28 ACLs, 27 defaults, 16 button server actions, automations, 3 QWeb reports + 2 custom paperformats, 2 Clean UI QWeb extensions, and 4 standalone Arabic root apps (`نقطة البيع`, `المخزون`, `المشتريات`, `جهات الاتصال`).
+  - Current baseline: 14 `x_es_*` models (Arabic display names), 5 sequences, 28 ACLs (`x_es_stock_line` read-only for Cashier), 31 defaults (including company currency `x_currency_id`), 16 button server actions, 39 automations, 26 Odoo 20 XML views (including `x_es_location.search`), 13 window actions, 3 QWeb reports + 2 custom paperformats, 2 Clean UI QWeb extensions, and 4 standalone Arabic root apps (`نقطة البيع`, `المخزون`, `المشتريات`, `جهات الاتصال`).
 - `seed_electrical_shop_demo.py`: Safely wipes `x_es_*` transactional/master data and seeds realistic Arabic demo records + 400×400 Pillow-rendered product images by executing the live Odoo 20 actions/automations.
 - `test_deploy_electrical_shop_rpc.py`: Offline test suite using `MockOdoo20Client` that validates URL normalization, Odoo 20 XML/QWeb rules, `safe_eval` AST constraints, full deployment, idempotency (zero duplicate rows on re-deploy), partial deploy (`--menus-and-security-only`), and clean `--cleanup`.
 - `DEPLOY_RPC_README.md`: Arabic operational runbook for deploying and verifying the system.
@@ -53,6 +53,8 @@ All changes to `deploy_electrical_shop_rpc.py` MUST obey these rules (enforced b
   - NEVER use `oe_chatter` (use `<chatter/>`), `kanban-box` (use `<t t-name="card">`), or `kanban_image`.
   - Search views MUST NOT contain `<group string=...>` or `expand=`.
   - Every view XML must parse cleanly with `xml.etree.ElementTree.fromstring`.
+  - NEVER duplicate top-level `<field>` tags inside the same `<form>` view; use native FontAwesome `icon="fa-..."` on buttons (never Unicode emojis); declare `x_currency_id` (`column_invisible="1"` in `<list>`, `invisible="1"` in `<form>`) whenever `widget="monetary"` is used.
+  - NEVER pass raw HTML tags (`<b>`, `<br/>`) in `message_post(body=...)` strings (Odoo 18–20 escapes plain `str`; use clean `\n` plain text).
 - **QWeb Reports & Paperformats (`wkhtmltopdf`):**
   - NEVER use deprecated `t-esc=` (always use `t-out=`).
   - NEVER use `display: flex` in PDF report templates (unsupported/broken in `wkhtmltopdf`; use RTL HTML tables).
