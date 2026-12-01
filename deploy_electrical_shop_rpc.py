@@ -66,6 +66,8 @@ def _load_icon_b64(filename: str) -> Optional[str]:
 MODEL_NAMES = [
     "x_es_partner",
     "x_es_location",
+    "x_es_product_category",
+    "x_es_product_brand",
     "x_es_product",
     "x_es_stock_line",
     "x_es_stock_transfer",
@@ -713,6 +715,22 @@ def get_model_definitions() -> List[Dict[str, Any]]:
             "order": "x_name asc",
         },
         {
+            "model": "x_es_product_category",
+            "name": "فئة المنتج",
+            "is_mail_thread": False,
+            "is_mail_activity": False,
+            "transient": False,
+            "order": "x_name asc",
+        },
+        {
+            "model": "x_es_product_brand",
+            "name": "ماركة / براند",
+            "is_mail_thread": False,
+            "is_mail_activity": False,
+            "transient": False,
+            "order": "x_name asc",
+        },
+        {
             "model": "x_es_product",
             "name": "منتج / جهاز كهربائي",
             "is_mail_thread": True,
@@ -843,12 +861,22 @@ def get_field_definitions() -> List[Dict[str, Any]]:
         {"model": "x_es_location", "name": "x_note", "field_description": "ملاحظات", "ttype": "text"},
         {"model": "x_es_location", "name": "x_active", "field_description": "نشط", "ttype": "boolean", "default": True},
 
+        # ---- x_es_product_category ----
+        {"model": "x_es_product_category", "name": "x_name", "field_description": "اسم الفئة", "ttype": "char", "required": True},
+        {"model": "x_es_product_category", "name": "x_active", "field_description": "نشط", "ttype": "boolean", "default": True},
+
+        # ---- x_es_product_brand ----
+        {"model": "x_es_product_brand", "name": "x_name", "field_description": "اسم الماركة / البراند", "ttype": "char", "required": True},
+        {"model": "x_es_product_brand", "name": "x_active", "field_description": "نشط", "ttype": "boolean", "default": True},
+
         # ---- x_es_product ----
         {"model": "x_es_product", "name": "x_name", "field_description": "اسم المنتج", "ttype": "char", "required": True, "tracking": 1},
         {"model": "x_es_product", "name": "x_barcode", "field_description": "الباركود", "ttype": "char", "copied": False, "index": True},
         {"model": "x_es_product", "name": "x_code", "field_description": "الكود", "ttype": "char", "readonly": True, "copied": False, "default": "New"},
-        {"model": "x_es_product", "name": "x_category", "field_description": "الفئة / التصنيف", "ttype": "char", "tracking": 1, "help": "مثال: تكييفات، غسالات، ثلاجات، شاشات، كابلات..."},
-        {"model": "x_es_product", "name": "x_brand", "field_description": "الماركة / البراند", "ttype": "char", "tracking": 1},
+        {"model": "x_es_product", "name": "x_category_id", "field_description": "الفئة / التصنيف", "ttype": "many2one", "relation": "x_es_product_category", "on_delete": "set null", "index": True, "tracking": 1, "help": "مثال: تكييفات، غسالات، ثلاجات، شاشات، كابلات..."},
+        {"model": "x_es_product", "name": "x_brand_id", "field_description": "الماركة / البراند", "ttype": "many2one", "relation": "x_es_product_brand", "on_delete": "set null", "index": True, "tracking": 1},
+        {"model": "x_es_product", "name": "x_category", "field_description": "الفئة (نصي)", "ttype": "char", "help": "حقل نصي متوافق للخلفية؛ يُفضل استخدام الفئة (Many2one)."},
+        {"model": "x_es_product", "name": "x_brand", "field_description": "الماركة (نصي)", "ttype": "char", "help": "حقل نصي متوافق للخلفية؛ يُفضل استخدام الماركة (Many2one)."},
         {"model": "x_es_product", "name": "x_image", "field_description": "صورة المنتج", "ttype": "binary"},
         {"model": "x_es_product", "name": "x_note", "field_description": "ملاحظات", "ttype": "text"},
         {"model": "x_es_product", "name": "x_priority", "field_description": "التصنيف", "ttype": "selection", "selection": [("0", "عادي"), ("1", "مميز")], "default": "0"},
@@ -969,6 +997,8 @@ def get_field_definitions() -> List[Dict[str, Any]]:
         {"model": "x_es_partner", "name": "x_sale_order_ids", "field_description": "طلبات المبيعات", "ttype": "one2many", "relation": "x_es_sale_order", "relation_field": "x_customer_id"},
         {"model": "x_es_partner", "name": "x_purchase_order_ids", "field_description": "فواتير الشراء", "ttype": "one2many", "relation": "x_es_purchase_order", "relation_field": "x_vendor_id"},
         {"model": "x_es_location", "name": "x_stock_line_ids", "field_description": "المخزون المتوفر", "ttype": "one2many", "relation": "x_es_stock_line", "relation_field": "x_location_id", "readonly": True},
+        {"model": "x_es_product_category", "name": "x_product_ids", "field_description": "المنتجات", "ttype": "one2many", "relation": "x_es_product", "relation_field": "x_category_id", "readonly": True},
+        {"model": "x_es_product_brand", "name": "x_product_ids", "field_description": "المنتجات", "ttype": "one2many", "relation": "x_es_product", "relation_field": "x_brand_id", "readonly": True},
         {"model": "x_es_product", "name": "x_stock_line_ids", "field_description": "أرصدة المخزون بالفرع والمخازن", "ttype": "one2many", "relation": "x_es_stock_line", "relation_field": "x_product_id", "readonly": True},
         {"model": "x_es_product", "name": "x_stock_qty", "field_description": "المخزون المتوفر", "ttype": "float", "related": "x_total_qty", "readonly": True, "store": True},
         {"model": "x_es_stock_transfer", "name": "x_line_ids", "field_description": "المنتجات المحولة", "ttype": "one2many", "relation": "x_es_stock_transfer_line", "relation_field": "x_transfer_id"},
@@ -1025,6 +1055,8 @@ def get_acl_matrix() -> List[Tuple[str, Tuple[int, int, int, int], Tuple[int, in
     """(model_name, user_perms(r,w,c,u), manager_perms(r,w,c,u))"""
     return [
         ("x_es_partner", (1, 1, 1, 0), (1, 1, 1, 1)),
+        ("x_es_product_category", (1, 1, 1, 0), (1, 1, 1, 1)),
+        ("x_es_product_brand", (1, 1, 1, 0), (1, 1, 1, 1)),
         ("x_es_product", (1, 1, 1, 0), (1, 1, 1, 1)),
         ("x_es_stock_line", (1, 0, 0, 0), (1, 1, 1, 1)),
         ("x_es_location", (1, 0, 0, 0), (1, 1, 1, 1)),
@@ -2039,6 +2071,8 @@ for rec in records:
             "trigger": "on_create",
             "code": """
 comp_cur_id = env.company.currency_id.id
+CatModel = env['x_es_product_category']
+BrandModel = env['x_es_product_brand']
 for rec in records:
     vals = {}
     if not rec.x_code or rec.x_code == 'New':
@@ -2046,6 +2080,24 @@ for rec in records:
         vals['x_code'] = seq or 'PRD-00000'
     if not rec.x_currency_id and comp_cur_id:
         vals['x_currency_id'] = comp_cur_id
+    if not rec.x_category_id and rec.x_category:
+        cname = rec.x_category.strip()
+        if cname:
+            cat = CatModel.search([('x_name', '=', cname)], limit=1)
+            if not cat:
+                cat = CatModel.create({'x_name': cname})
+            vals['x_category_id'] = cat.id
+    elif rec.x_category_id and rec.x_category != rec.x_category_id.x_name:
+        vals['x_category'] = rec.x_category_id.x_name
+    if not rec.x_brand_id and rec.x_brand:
+        bname = rec.x_brand.strip()
+        if bname:
+            br = BrandModel.search([('x_name', '=', bname)], limit=1)
+            if not br:
+                br = BrandModel.create({'x_name': bname})
+            vals['x_brand_id'] = br.id
+    elif rec.x_brand_id and rec.x_brand != rec.x_brand_id.x_name:
+        vals['x_brand'] = rec.x_brand_id.x_name
     if vals:
         rec.write(vals)
 """.strip(),
@@ -2168,6 +2220,30 @@ for rec in records:
         dup = env['x_es_location'].search([('x_name', '=', rec.x_name), ('id', '!=', rec.id)], limit=1)
         if dup:
             raise UserError('يوجد موقع بنفس الاسم مسبقاً!')
+""".strip(),
+        },
+        {
+            "name": "[ES] Validate Unique Product Category Name",
+            "model": "x_es_product_category",
+            "trigger": "on_create_or_write",
+            "code": """
+for rec in records:
+    if rec.x_name:
+        dup = env['x_es_product_category'].search([('x_name', '=', rec.x_name), ('id', '!=', rec.id)], limit=1)
+        if dup:
+            raise UserError('توجد فئة منتج بنفس الاسم مسبقاً!')
+""".strip(),
+        },
+        {
+            "name": "[ES] Validate Unique Product Brand Name",
+            "model": "x_es_product_brand",
+            "trigger": "on_create_or_write",
+            "code": """
+for rec in records:
+    if rec.x_name:
+        dup = env['x_es_product_brand'].search([('x_name', '=', rec.x_name), ('id', '!=', rec.id)], limit=1)
+        if dup:
+            raise UserError('توجد ماركة بنفس الاسم مسبقاً!')
 """.strip(),
         },
         {
@@ -2669,6 +2745,44 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
 </search>""",
         },
 
+        # ==================== PRODUCT CATEGORY & BRAND ====================
+        {
+            "name": "x_es_product_category.list",
+            "model": "x_es_product_category",
+            "type": "list",
+            "arch": """<list editable="bottom">
+    <field name="x_name" string="اسم الفئة"/>
+    <field name="x_active" string="نشط" optional="show"/>
+</list>""",
+        },
+        {
+            "name": "x_es_product_category.search",
+            "model": "x_es_product_category",
+            "type": "search",
+            "arch": """<search>
+    <field name="x_name" string="اسم الفئة"/>
+    <filter name="filter_archived" string="مؤرشف" domain="[('x_active','=',False)]"/>
+</search>""",
+        },
+        {
+            "name": "x_es_product_brand.list",
+            "model": "x_es_product_brand",
+            "type": "list",
+            "arch": """<list editable="bottom">
+    <field name="x_name" string="اسم الماركة / البراند"/>
+    <field name="x_active" string="نشط" optional="show"/>
+</list>""",
+        },
+        {
+            "name": "x_es_product_brand.search",
+            "model": "x_es_product_brand",
+            "type": "search",
+            "arch": """<search>
+    <field name="x_name" string="اسم الماركة"/>
+    <filter name="filter_archived" string="مؤرشف" domain="[('x_active','=',False)]"/>
+</search>""",
+        },
+
         # ==================== PRODUCT & STOCK LINE ====================
         {
             "name": "x_es_product.list",
@@ -2676,11 +2790,11 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "type": "list",
             "arch": """<list class="text-center">
     <field name="x_currency_id" column_invisible="1"/>
-    <field name="x_code" string="الكود"/>
+    <field name="x_code" string="الكود" decoration-bf="1"/>
     <field name="x_name" string="اسم المنتج"/>
     <field name="x_barcode" string="الباركود" optional="show"/>
-    <field name="x_brand" string="الماركة" optional="show"/>
-    <field name="x_category" string="الفئة" optional="show"/>
+    <field name="x_brand_id" string="الماركة" optional="show"/>
+    <field name="x_category_id" string="الفئة" optional="show"/>
     <field name="x_cost_price" string="سعر التكلفة (AVCO)" widget="monetary" options="{'currency_field': 'x_currency_id'}" optional="show"/>
     <field name="x_sale_price" string="سعر البيع" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
     <field name="x_total_qty" string="إجمالي المخزون" sum="إجمالي الوحدات"
@@ -2697,8 +2811,8 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": """<kanban class="o_kanban_mobile">
     <field name="x_name"/>
     <field name="x_code"/>
-    <field name="x_brand"/>
-    <field name="x_category"/>
+    <field name="x_brand_id"/>
+    <field name="x_category_id"/>
     <field name="x_barcode"/>
     <field name="x_currency_id"/>
     <field name="x_sale_price"/>
@@ -2722,8 +2836,8 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                     <field name="x_priority" widget="priority"/>
                 </div>
                 <div class="text-muted" style="font-size:11px;">
-                    <field name="x_brand"/>
-                    <span invisible="not x_category"> · <field name="x_category"/></span>
+                    <field name="x_brand_id"/>
+                    <span invisible="not x_category_id"> · <field name="x_category_id"/></span>
                     <span invisible="not x_barcode"> | <field name="x_barcode"/></span>
                 </div>
                 <div class="mt-2 d-flex flex-wrap gap-1 align-items-center">
@@ -2764,8 +2878,8 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             <group string="بيانات المنتج">
                 <field name="x_code" string="الكود التلقائي" readonly="1"/>
                 <field name="x_barcode" string="الباركود الدولي / المحلي"/>
-                <field name="x_brand" string="الماركة / البراند"/>
-                <field name="x_category" string="الفئة"/>
+                <field name="x_brand_id" string="الماركة / البراند"/>
+                <field name="x_category_id" string="الفئة"/>
                 <field name="x_active" string="نشط"/>
             </group>
             <group string="الأسعار والمخزون">
@@ -2806,8 +2920,8 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <field name="x_name" string="اسم المنتج"/>
     <field name="x_barcode" string="الباركود"/>
     <field name="x_code" string="الكود"/>
-    <field name="x_brand" string="الماركة"/>
-    <field name="x_category" string="الفئة"/>
+    <field name="x_brand_id" string="الماركة"/>
+    <field name="x_category_id" string="الفئة"/>
     <separator/>
     <filter name="filter_out_of_stock" string="نفدت الكمية" domain="[('x_total_qty','=',0)]"/>
     <filter name="filter_low_stock" string="كمية منخفضة (أقل من 5)" domain="[('x_total_qty','&gt;',0),('x_total_qty','&lt;',5)]"/>
@@ -2816,9 +2930,13 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <filter name="filter_active" string="نشط" domain="[('x_active','=',True)]"/>
     <filter name="filter_archived" string="مؤرشف" domain="[('x_active','=',False)]"/>
     <group>
-        <filter name="group_brand" string="الماركة" context="{'group_by':'x_brand'}"/>
-        <filter name="group_category" string="الفئة" context="{'group_by':'x_category'}"/>
+        <filter name="group_brand" string="الماركة" context="{'group_by':'x_brand_id'}"/>
+        <filter name="group_category" string="الفئة" context="{'group_by':'x_category_id'}"/>
     </group>
+    <searchpanel>
+        <field name="x_category_id" string="الفئات" icon="fa-tags" enable_counters="1"/>
+        <field name="x_brand_id" string="الماركات" icon="fa-star" enable_counters="1"/>
+    </searchpanel>
 </search>""",
         },
         {
@@ -2921,12 +3039,12 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": """<list class="text-center"
     decoration-success="x_state == 'done'"
     decoration-warning="x_state == 'draft'"
-    decoration-danger="x_state == 'cancelled'">
-    <field name="x_name" string="المرجع"/>
+    decoration-muted="x_state == 'cancelled'">
+    <field name="x_name" string="المرجع" decoration-bf="1"/>
     <field name="x_from_location_id" string="من"/>
     <field name="x_to_location_id" string="إلى"/>
     <field name="x_date" string="التاريخ"/>
-    <field name="x_user_id" string="المسؤول" optional="show"/>
+    <field name="x_user_id" string="المسؤول" widget="many2one_avatar_user" optional="show"/>
     <field name="x_state" string="الحالة" widget="badge"
         decoration-success="x_state == 'done'"
         decoration-warning="x_state == 'draft'"
@@ -3020,13 +3138,13 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": """<list class="text-center"
     decoration-success="x_state == 'deducted'"
     decoration-warning="x_state == 'draft'">
-    <field name="x_name" string="المرجع"/>
+    <field name="x_name" string="المرجع" decoration-bf="1"/>
     <field name="x_product_id" string="المنتج التالف"/>
     <field name="x_location_id" string="الموقع"/>
     <field name="x_qty_damaged" string="الكمية التالفة" sum="إجمالي التوالف"/>
     <field name="x_date" string="تاريخ التسجيل"/>
     <field name="x_confirmed_date" string="تاريخ الخصم" optional="show"/>
-    <field name="x_user_id" string="المسؤول" optional="show"/>
+    <field name="x_user_id" string="المسؤول" widget="many2one_avatar_user" optional="show"/>
     <field name="x_state" string="الحالة" widget="badge"
         decoration-success="x_state == 'deducted'"
         decoration-warning="x_state == 'draft'"/>
@@ -3110,13 +3228,13 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": """<list class="text-center"
     decoration-success="x_state == 'confirmed'"
     decoration-warning="x_state == 'draft'"
-    decoration-danger="x_state == 'cancelled'">
+    decoration-muted="x_state == 'cancelled'">
     <field name="x_currency_id" column_invisible="1"/>
-    <field name="x_name" string="رقم الفاتورة"/>
+    <field name="x_name" string="رقم الفاتورة" decoration-bf="1"/>
     <field name="x_vendor_id" string="المورد"/>
     <field name="x_receiving_location_id" string="موقع الاستلام"/>
     <field name="x_date" string="التاريخ"/>
-    <field name="x_user_id" string="المسؤول" optional="hide"/>
+    <field name="x_user_id" string="المسؤول" widget="many2one_avatar_user" optional="show"/>
     <field name="x_total_amount" string="الإجمالي" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="الإجمالي"/>
     <field name="x_amount_paid" string="المدفوع" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="المدفوع"
         decoration-danger="x_amount_paid == 0"
@@ -3134,6 +3252,73 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
         decoration-warning="x_state == 'draft'"
         decoration-danger="x_state == 'cancelled'"/>
 </list>""",
+        },
+        {
+            "name": "x_es_purchase_order.kanban",
+            "model": "x_es_purchase_order",
+            "type": "kanban",
+            "arch": """<kanban default_group_by="x_state" class="o_kanban_small_column" records_draggable="0">
+    <field name="x_name"/>
+    <field name="x_vendor_id"/>
+    <field name="x_receiving_location_id"/>
+    <field name="x_date"/>
+    <field name="x_user_id"/>
+    <field name="x_state"/>
+    <field name="x_payment_state"/>
+    <field name="x_currency_id"/>
+    <field name="x_total_amount"/>
+    <field name="x_amount_due"/>
+    <progressbar field="x_payment_state" colors='{"paid": "success", "partial": "warning", "not_paid": "danger"}' sum_field="x_total_amount"/>
+    <templates>
+        <t t-name="card">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <strong class="o_kanban_record_title"><field name="x_name"/></strong>
+                <field name="x_payment_state" widget="badge"
+                    decoration-success="x_payment_state == 'paid'"
+                    decoration-warning="x_payment_state == 'partial'"
+                    decoration-danger="x_payment_state == 'not_paid'"/>
+            </div>
+            <div class="text-muted small">
+                <i class="fa fa-truck me-1"/> <field name="x_vendor_id"/>
+            </div>
+            <div class="text-muted small">
+                <i class="fa fa-map-marker me-1"/> <field name="x_receiving_location_id"/>
+            </div>
+            <footer class="pt-2 mt-2 border-top d-flex justify-content-between align-items-center">
+                <div>
+                    <strong class="text-primary">
+                        <field name="x_total_amount" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+                    </strong>
+                    <div class="text-danger small" invisible="x_amount_due &lt;= 0">
+                        متبقي: <field name="x_amount_due" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+                    </div>
+                </div>
+                <field name="x_user_id" widget="many2one_avatar_user"/>
+            </footer>
+        </t>
+    </templates>
+</kanban>""",
+        },
+        {
+            "name": "x_es_purchase_order.pivot",
+            "model": "x_es_purchase_order",
+            "type": "pivot",
+            "arch": """<pivot string="تقرير المشتريات المحوري" sample="1">
+    <field name="x_vendor_id" type="row"/>
+    <field name="x_state" type="col"/>
+    <field name="x_total_amount" type="measure"/>
+    <field name="x_amount_paid" type="measure"/>
+    <field name="x_amount_due" type="measure"/>
+</pivot>""",
+        },
+        {
+            "name": "x_es_purchase_order.graph",
+            "model": "x_es_purchase_order",
+            "type": "graph",
+            "arch": """<graph string="تحليل المشتريات" type="bar" sample="1">
+    <field name="x_vendor_id"/>
+    <field name="x_total_amount" type="measure"/>
+</graph>""",
         },
         {
             "name": "x_es_purchase_order.form",
@@ -3245,13 +3430,13 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "arch": """<list class="text-center"
     decoration-success="x_state == 'completed'"
     decoration-warning="x_state == 'draft'"
-    decoration-danger="x_state == 'cancelled'">
+    decoration-muted="x_state == 'cancelled'">
     <field name="x_currency_id" column_invisible="1"/>
-    <field name="x_name" string="رقم الفاتورة"/>
+    <field name="x_name" string="رقم الفاتورة" decoration-bf="1"/>
     <field name="x_customer_id" string="العميل"/>
     <field name="x_selling_location_id" string="الفرع"/>
     <field name="x_date" string="التاريخ"/>
-    <field name="x_user_id" string="الكاشير" optional="show"/>
+    <field name="x_user_id" string="الكاشير" widget="many2one_avatar_user" optional="show"/>
     <field name="x_total_amount" string="الإجمالي" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="الإجمالي"/>
     <field name="x_amount_paid" string="المدفوع" widget="monetary" options="{'currency_field': 'x_currency_id'}" sum="المدفوع"
         decoration-danger="x_amount_paid == 0 and x_state == 'completed'"
@@ -3269,6 +3454,73 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
         decoration-warning="x_state == 'draft'"
         decoration-danger="x_state == 'cancelled'"/>
 </list>""",
+        },
+        {
+            "name": "x_es_sale_order.kanban",
+            "model": "x_es_sale_order",
+            "type": "kanban",
+            "arch": """<kanban default_group_by="x_state" class="o_kanban_small_column" records_draggable="0">
+    <field name="x_name"/>
+    <field name="x_customer_id"/>
+    <field name="x_selling_location_id"/>
+    <field name="x_date"/>
+    <field name="x_user_id"/>
+    <field name="x_state"/>
+    <field name="x_payment_state"/>
+    <field name="x_currency_id"/>
+    <field name="x_total_amount"/>
+    <field name="x_amount_due"/>
+    <progressbar field="x_payment_state" colors='{"paid": "success", "partial": "warning", "not_paid": "danger"}' sum_field="x_total_amount"/>
+    <templates>
+        <t t-name="card">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <strong class="o_kanban_record_title"><field name="x_name"/></strong>
+                <field name="x_payment_state" widget="badge"
+                    decoration-success="x_payment_state == 'paid'"
+                    decoration-warning="x_payment_state == 'partial'"
+                    decoration-danger="x_payment_state == 'not_paid'"/>
+            </div>
+            <div class="text-muted small">
+                <i class="fa fa-user me-1"/> <field name="x_customer_id"/>
+            </div>
+            <div class="text-muted small">
+                <i class="fa fa-map-marker me-1"/> <field name="x_selling_location_id"/>
+            </div>
+            <footer class="pt-2 mt-2 border-top d-flex justify-content-between align-items-center">
+                <div>
+                    <strong class="text-primary">
+                        <field name="x_total_amount" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+                    </strong>
+                    <div class="text-danger small" invisible="x_amount_due &lt;= 0">
+                        متبقي: <field name="x_amount_due" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+                    </div>
+                </div>
+                <field name="x_user_id" widget="many2one_avatar_user"/>
+            </footer>
+        </t>
+    </templates>
+</kanban>""",
+        },
+        {
+            "name": "x_es_sale_order.pivot",
+            "model": "x_es_sale_order",
+            "type": "pivot",
+            "arch": """<pivot string="تقرير المبيعات المحوري" sample="1">
+    <field name="x_selling_location_id" type="row"/>
+    <field name="x_state" type="col"/>
+    <field name="x_total_amount" type="measure"/>
+    <field name="x_amount_paid" type="measure"/>
+    <field name="x_amount_due" type="measure"/>
+</pivot>""",
+        },
+        {
+            "name": "x_es_sale_order.graph",
+            "model": "x_es_sale_order",
+            "type": "graph",
+            "arch": """<graph string="تحليل المبيعات" type="bar" sample="1">
+    <field name="x_selling_location_id"/>
+    <field name="x_total_amount" type="measure"/>
+</graph>""",
         },
         {
             "name": "x_es_sale_order.form",
@@ -3365,9 +3617,11 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "model": "x_es_sale_order",
             "type": "search",
             "arch": """<search>
-    <field name="x_name" string="رقم الفاتورة"/>
+    <field name="x_name" string="رقم الفاتورة أو باركود منتج"
+        filter_domain="['|', ('x_name', 'ilike', self), ('x_line_ids.x_product_id.x_barcode', '=', self)]"/>
     <field name="x_customer_id" string="العميل"/>
     <field name="x_selling_location_id" string="الفرع"/>
+    <field name="x_user_id" string="الكاشير"/>
     <separator/>
     <filter name="filter_draft" string="مسودة" domain="[('x_state','=','draft')]"/>
     <filter name="filter_completed" string="مكتملة" domain="[('x_state','=','completed')]"/>
@@ -3490,7 +3744,7 @@ def get_window_action_definitions(search_views: Dict[str, int]) -> List[Dict[str
             "key": "sale_order",
             "name": "فواتير البيع",
             "res_model": "x_es_sale_order",
-            "view_mode": "list,form",
+            "view_mode": "list,kanban,form,pivot,graph",
             "search_view_id": search_views.get("x_es_sale_order"),
             "help": "<p class='o_view_nocontent_smiling_face'>قم بإنشاء أول فاتورة بيع / نقطة بيع جديدة!</p><p>يمكنك تسجيل عمليات البيع ومسح الباركود وخصم المخزون فورياً مع طباعة إيصالات حرارية.</p>",
         },
@@ -3498,9 +3752,25 @@ def get_window_action_definitions(search_views: Dict[str, int]) -> List[Dict[str
             "key": "purchase_order",
             "name": "فواتير الشراء",
             "res_model": "x_es_purchase_order",
-            "view_mode": "list,form",
+            "view_mode": "list,kanban,form,pivot,graph",
             "search_view_id": search_views.get("x_es_purchase_order"),
             "help": "<p class='o_view_nocontent_smiling_face'>قم بإنشاء أول فاتورة مشتريات وتوريد جديدة!</p><p>يمكنك استلام البضائع من الموردين وتحديث التكلفة (AVCO) وزيادة أرصدة المخازن فورياً.</p>",
+        },
+        {
+            "key": "product_category",
+            "name": "فئات المنتجات",
+            "res_model": "x_es_product_category",
+            "view_mode": "list",
+            "search_view_id": search_views.get("x_es_product_category"),
+            "help": "<p class='o_view_nocontent_smiling_face'>أضف فئات الأجهزة الكهربائية (تكييفات، ثلاجات، غسالات، شاشات...).</p>",
+        },
+        {
+            "key": "product_brand",
+            "name": "الماركات والبراندات",
+            "res_model": "x_es_product_brand",
+            "view_mode": "list",
+            "search_view_id": search_views.get("x_es_product_brand"),
+            "help": "<p class='o_view_nocontent_smiling_face'>أضف ماركات الأجهزة الكهربائية (شارب، إل جي، تورنيدو، فريش، توشيبا...).</p>",
         },
         {
             "key": "product",
@@ -4019,6 +4289,59 @@ class ElectricalShopDeployer:
                 self.log(f"[WARN] Could not backfill x_currency_id on {mname}: {exc}")
         return currency_id
 
+    def ensure_category_brand_migration(self) -> Dict[str, int]:
+        """Migrate legacy char x_category / x_brand values on x_es_product into Many2one records."""
+        migrated = {"categories": 0, "brands": 0, "products_updated": 0}
+        try:
+            products = self.client.search_read(
+                "x_es_product",
+                [],
+                fields=["id", "x_category", "x_brand", "x_category_id", "x_brand_id"],
+            )
+        except OdooAPIError:
+            return migrated
+
+        cat_map: Dict[str, int] = {}
+        brand_map: Dict[str, int] = {}
+        try:
+            for row in self.client.search_read("x_es_product_category", [], fields=["id", "x_name"]):
+                if row.get("x_name"):
+                    cat_map[row["x_name"].strip()] = int(row["id"])
+            for row in self.client.search_read("x_es_product_brand", [], fields=["id", "x_name"]):
+                if row.get("x_name"):
+                    brand_map[row["x_name"].strip()] = int(row["id"])
+        except OdooAPIError:
+            return migrated
+
+        for p in products:
+            upd: Dict[str, Any] = {}
+            cat_txt = (p.get("x_category") or "").strip()
+            if cat_txt and not p.get("x_category_id"):
+                if cat_txt not in cat_map:
+                    cid = self.client.create("x_es_product_category", {"x_name": cat_txt})
+                    cat_map[cat_txt] = int(cid)
+                    migrated["categories"] += 1
+                upd["x_category_id"] = cat_map[cat_txt]
+
+            brand_txt = (p.get("x_brand") or "").strip()
+            if brand_txt and not p.get("x_brand_id"):
+                if brand_txt not in brand_map:
+                    bid = self.client.create("x_es_product_brand", {"x_name": brand_txt})
+                    brand_map[brand_txt] = int(bid)
+                    migrated["brands"] += 1
+                upd["x_brand_id"] = brand_map[brand_txt]
+
+            if upd:
+                self.client.write("x_es_product", [int(p["id"])], upd)
+                migrated["products_updated"] += 1
+
+        if migrated["products_updated"]:
+            self.log(
+                f"[MIGRATION] Linked {migrated['products_updated']} product(s) to "
+                f"{len(cat_map)} categories and {len(brand_map)} brands."
+            )
+        return migrated
+
     def restrict_non_es_root_menus(self, es_root_ids: List[int]) -> int:
         """Hide all non-Electrical-Shop root menus from regular users (restrict to base.group_system)."""
         group_system_id = self._resolve_xmlid("base", "group_system")
@@ -4433,6 +4756,8 @@ class ElectricalShopDeployer:
             ("x_es_partner", "x_active", True),
             ("x_es_location", "x_location_type", "branch"),
             ("x_es_location", "x_active", True),
+            ("x_es_product_category", "x_active", True),
+            ("x_es_product_brand", "x_active", True),
             ("x_es_product", "x_code", "New"),
             ("x_es_product", "x_priority", "0"),
             ("x_es_product", "x_active", True),
@@ -4458,6 +4783,7 @@ class ElectricalShopDeployer:
         ]:
             self.ensure_default(model_name, field_name, val)
         self.ensure_company_currency()
+        self.ensure_category_brand_migration()
 
         # 5. Paper Formats, QWeb Templates & Reports
         self.log("[5/8] Creating/updating paper formats, QWeb templates, and reports...")
@@ -4607,6 +4933,8 @@ class ElectricalShopDeployer:
             ("التحويلات المخزنية", m_stock_settings, "stock_transfer", 2),
             ("التوالف والعيوب", m_stock_settings, "damaged_item", 3),
             ("طباعة ملصقات الباركود", m_stock_settings, "barcode_wizard", 4),
+            ("فئات المنتجات", m_stock_settings, "product_category", 5),
+            ("الماركات والبراندات", m_stock_settings, "product_brand", 6),
             ("فواتير الشراء", m_pur, "purchase_order", 1),
             ("الموردون", m_pur, "partner_vendor", 2),
             ("سداد دفعة لمورد", m_pur, "payment_wizard_purchase", 3),

@@ -61,7 +61,9 @@ class MockOdoo20Client:
         "res.currency": {f: {} for f in ("id", "name", "symbol")},
         "res.company": {f: {} for f in ("id", "name", "external_report_layout_id", "currency_id")},
         "x_es_partner": {f: {} for f in ("id", "x_name", "x_currency_id")},
-        "x_es_product": {f: {} for f in ("id", "x_name", "x_currency_id")},
+        "x_es_product_category": {f: {} for f in ("id", "x_name", "x_active")},
+        "x_es_product_brand": {f: {} for f in ("id", "x_name", "x_active")},
+        "x_es_product": {f: {} for f in ("id", "x_name", "x_currency_id", "x_category", "x_brand", "x_category_id", "x_brand_id")},
         "x_es_purchase_order": {f: {} for f in ("id", "x_name", "x_currency_id")},
         "x_es_sale_order": {f: {} for f in ("id", "x_name", "x_currency_id")},
     }
@@ -358,13 +360,26 @@ class TestElectricalShopRPC(unittest.TestCase):
                 self.assertEqual(btns_by_name[cancel_id].attrib.get("groups"), "x_electrical_shop.group_es_manager")
                 self.assertEqual(btns_by_name[reset_id].attrib.get("groups"), "x_electrical_shop.group_es_manager")
 
-        # Window actions must show all sales/purchases/transfers by default (not draft-only) and include location search
+        # Window actions must show all sales/purchases/transfers by default (not draft-only), enable kanban/pivot/graph, and include location search
         search_map = {v["model"]: idx + 1 for idx, v in enumerate(views) if v["type"] == "search"}
         self.assertIn("x_es_location", search_map, "x_es_location must have a search view")
+        self.assertIn("x_es_product_category", search_map)
+        self.assertIn("x_es_product_brand", search_map)
         wa_by_key = {wa["key"]: wa for wa in mod.get_window_action_definitions(search_map)}
         for key in ("sale_order", "purchase_order", "stock_transfer"):
             self.assertNotIn("search_default_filter_draft", wa_by_key[key].get("context", ""))
+        for key in ("sale_order", "purchase_order"):
+            for mode in ("list", "kanban", "form", "pivot", "graph"):
+                self.assertIn(mode, wa_by_key[key]["view_mode"])
         self.assertEqual(wa_by_key["location"]["search_view_id"], search_map["x_es_location"])
+
+        # Confirm Kanban views on sale/purchase orders disable drag-and-drop and include progressbar
+        views_by_name = {v["name"]: v["arch"] for v in views}
+        for kv in ("x_es_sale_order.kanban", "x_es_purchase_order.kanban"):
+            self.assertIn('records_draggable="0"', views_by_name[kv])
+            self.assertIn("<progressbar", views_by_name[kv])
+            self.assertIn('t-name="card"', views_by_name[kv])
+        self.assertIn("<searchpanel>", views_by_name["x_es_product.search"])
 
         for q in qwebs:
             self.assertNotIn("t-esc=", q["arch"], f"Deprecated Odoo QWeb t-esc= found in {q['key']}")
@@ -572,11 +587,11 @@ class TestElectricalShopRPC(unittest.TestCase):
         deployer = mod.ElectricalShopDeployer(client=mock, logger=lambda *_args, **_kw: None)
 
         summary = deployer.deploy()
-        self.assertEqual(summary["models"], 14)
+        self.assertEqual(summary["models"], 16)
         self.assertEqual(summary["sequences"], 5)
-        self.assertEqual(summary["acls"], 28)
-        self.assertEqual(len(mock.tables["ir.access"]), 28)
-        self.assertEqual(len(mock.defaults), 31)
+        self.assertEqual(summary["acls"], 32)
+        self.assertEqual(len(mock.tables["ir.access"]), 32)
+        self.assertEqual(len(mock.defaults), 33)
         # Verify stock_line ACL is read-only for Cashier (user) and full CRUD for Manager
         stock_model_id = deployer.model_ids["x_es_stock_line"]
         stock_acls = {a["group_id"]: a["operation"] for a in mock.tables["ir.access"].values() if a["model_id"] == stock_model_id}
@@ -626,7 +641,7 @@ class TestElectricalShopRPC(unittest.TestCase):
         ]
         self.assertEqual(
             {m["name"] for m in stock_settings_children},
-            {"أرصدة المخزون", "التحويلات المخزنية", "التوالف والعيوب", "طباعة ملصقات الباركود"},
+            {"أرصدة المخزون", "التحويلات المخزنية", "التوالف والعيوب", "طباعة ملصقات الباركود", "فئات المنتجات", "الماركات والبراندات"},
         )
 
         # Capture counts after first deploy
@@ -645,7 +660,7 @@ class TestElectricalShopRPC(unittest.TestCase):
 
         # Cleanup must remove all x_es_* models and 4 ES root menus cleanly
         clean = deployer.cleanup()
-        self.assertEqual(clean["models"], 14)
+        self.assertEqual(clean["models"], 16)
         remaining_es_models = [
             m for m in mock.tables["ir.model"].values() if m["model"] in mod.MODEL_NAMES
         ]

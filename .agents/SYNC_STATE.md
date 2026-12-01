@@ -15,27 +15,28 @@
 ### المكونات المنشورة والمُعتمدة على Odoo Online
 
 1. **النظام الأساسي المستقل (`x_es_*`):**
-   - **14 موديل مستقل:**
-     `x_es_partner`, `x_es_location`, `x_es_product`, `x_es_stock_line`, `x_es_stock_transfer`, `x_es_stock_transfer_line`, `x_es_damaged_item`, `x_es_purchase_order`, `x_es_purchase_line`, `x_es_sale_order`, `x_es_sale_line`, `x_es_payment_wizard`, `x_es_barcode_label_wizard`, `x_es_barcode_label_line`.
-   - **5 تسلسلات (Sequences)**، **28 قاعدة صلاحيات (ACLs)** (`x_es_stock_line` قراءة فقط للكاشير)، **31 قيمة افتراضية (Defaults)** (شاملة عملة الشركة `x_currency_id`)، **16 Server Action للأزرار**، **39 قاعدة أتمتة وحماية وتحقق**، **26 شاشة عرض Odoo 20** (بما فيها `x_es_location.search`)، و**13 إجراء نافذة**.
+   - **16 موديل مستقل (بأسماء عربية في `ir.model`):**
+     `x_es_partner`, `x_es_location`, `x_es_product_category`, `x_es_product_brand`, `x_es_product`, `x_es_stock_line`, `x_es_stock_transfer`, `x_es_stock_transfer_line`, `x_es_damaged_item`, `x_es_purchase_order`, `x_es_purchase_line`, `x_es_sale_order`, `x_es_sale_line`, `x_es_payment_wizard`, `x_es_barcode_label_wizard`, `x_es_barcode_label_line`.
+   - **5 تسلسلات (Sequences)**، **32 قاعدة صلاحيات (ACLs)** (`x_es_stock_line` قراءة فقط للكاشير)، **33 قيمة افتراضية (Defaults)** (شاملة عملة الشركة `x_currency_id`)، **16 Server Action للأزرار**، **41 قاعدة أتمتة وحماية وتحقق**، **36 شاشة عرض Odoo 20** (شاملة `Kanban` بـ `progressbar`، و`Pivot`، و`Graph`، و`<searchpanel>`، و`x_es_location.search`)، و**15 إجراء نافذة**، و**22 قائمة**.
    - **4 تطبيقات رئيسية مستقلة بأيقوناتها:** `نقطة البيع`، `المخزون`، `المشتريات`، `جهات الاتصال` (مع قصر قوائم Odoo الأخرى على مدير النظام فقط).
 
-2. **المرحلة الأولى المكتملة — Odoo Quality & Stabilization (مرفوعة ومتحققة حياً):**
+2. **المرحلة الأولى المكتملة — Odoo Quality & Stabilization + Odoo 20 Native Polish (مرفوعة ومتحققة حياً):**
    - **منطق العمليات وحالات الفشل:**
      - منع السداد على الفواتير المسودة/الملغاة (في `domain` نافذة الدفع وفي كود `payment_confirm`).
      - تقريب الأرقام العشرية (`round(..., 2)` / هامش `0.005`) في الدفعات وحالة السداد.
      - حمايات `on_create` على سطور البيع والشراء والتحويل بعد التأكيد، وحماية `on_unlink` على التحويل المنفّذ، ومنع الكميات/الأسعار السالبة والرصيد السالب (`x_qty < 0`).
      - قفل تعديل حقول الرأس (العميل/المورد/الموقع/التاريخ) على مستوى السيرفر بعد التأكيد، وتجميع/فحص سطور الشراء مسبقاً قبل تحديث المخزون و`AVCO`.
-     - إصلاح رسائل الـ Chatter (نص عربي منسّق بأسطر جديدة وفواصل آلاف بدون وسوم HTML خام) + تعريب أسماء الموديلات الـ 14 في `ir.model`.
+     - إصلاح رسائل الـ Chatter (نص عربي منسّق بأسطر جديدة وفواصل آلاف بدون وسوم HTML خام) + تعريب أسماء الموديلات الـ 16 في `ir.model`.
    - **الأمان والصلاحيات:**
      - تسجيل XMLIDs قياسية (`x_electrical_shop.group_es_user`، `x_electrical_shop.group_es_manager`).
      - قصر إلغاء فاتورة البيع وإعادتها لمسودة على مدير النظام فقط (`groups="x_electrical_shop.group_es_manager"` + فحص سيرفر).
      - تحويل `x_es_stock_line` لقراءة فقط للكاشير مع `.sudo()` داخل أزرار العمليات المعتمدة فقط.
-   - **معايير Odoo 20 في الواجهات والـ Widgets:**
+   - **معايير Odoo 20 في الواجهات والـ Widgets والبنية:**
      - إضافة `x_currency_id` (`res.currency` — عملة الشركة `EGP` id=75 وتعبئتها تلقائياً للسجلات الحالية) + `widget="monetary"` في كل القوائم والنماذج والكروت.
-     - عرض جميع الفواتير والتحويلات مرتبة من الأحدث للأقدم افتراضياً (بدون فلتر المسودات الافتراضي).
-     - استبدال إيموجيز الأزرار بأيقونات FontAwesome القياسية، وتوحيد `<notebook>`، وإصلاح تكرار `x_image` في التوالف وتكرار الإجماليات في الفواتير.
-     - إضافة `widget="phone"`، و`web_ribbon` للأرشيف والملغي، و`priority` في Kanban المنتج، و`x_es_location.search`، وفلاتر التاريخ (`date="x_date"`) والتجميع بالشهر و`sum=`.
+     - ترقية الفئة والماركة إلى موديلين مستقلين (`x_es_product_category` و`x_es_product_brand` — `Many2one`) مع ترحيل تلقائي لـ 24 منتج (8 فئات + 13 ماركة) وإضافة `<searchpanel>` جانبي على المنتجات وقائمتين للإدارة تحت `المخزون > الإعدادات`.
+     - إضافة شاشات `Kanban` (أسلوب Odoo 20 `<t t-name="card">` + `<progressbar>` بالألوان + `records_draggable="0"` لمنع تجاوز منطق التأكيد) وشاشات التحليل `Pivot` و`Graph` لفواتير البيع والشراء.
+     - عرض جميع الفواتير والتحويلات مرتبة من الأحدث للأقدم افتراضياً، واستبدال إيموجيز الأزرار بأيقونات FontAwesome القياسية، وتوحيد `<notebook>`، وإصلاح تكرار `x_image` في التوالف وتكرار الإجماليات في الفواتير.
+     - إضافة `widget="many2one_avatar_user"` للكاشير/المسؤول، `decoration-bf="1"` لأرقام الفواتير، `decoration-muted` للفواتير الملغاة، البحث بالباركود داخل فواتير البيع، `widget="phone"`، `web_ribbon` للأرشيف والملغي، `priority` في Kanban المنتج، `x_es_location.search`، وفلاتر التاريخ (`date="x_date"`) والتجميع بالشهر و`sum=`.
 
 3. **قوالب الطباعة والتقارير (`--reports-only`, `reports: 3`):**
    - **إعدادات الورق (`report.paperformat`):** `disable_shrinking: True` و `dpi: 96` لكل من ليبل الباركود والفاتورة الحرارية، وضبط هوامش `.container / .article / body` لتجنب تصغير `wkhtmltopdf`.
@@ -76,3 +77,4 @@
 | 2026-11-30 | الجهاز الأول (`hash`) | تطبيق عزل الواجهة النظيفة للمستخدم العادي + تنظيف `/web/login` (`--menus-and-security-only`) | Unit tests 4/4 + تحقق حي بحساب الكاشير والأدمن |
 | 2026-12-01 | الجهاز الثاني (`pc@hash`) | تأسيس مساحة العمل المشتركة (`AGENTS.md`, `.agents/SYNC_STATE.md`, `.gitignore`) وتوحيد مسارات `DEPLOY_RPC_README.md` وتجهيز الرفع لـ GitHub | `py_compile` + `unittest` 4/4 |
 | 2026-12-01 | الجهاز الثاني (`pc@hash`) | تنفيذ ونشر المرحلة الأولى (`Odoo Quality & Stabilization`): تحصين المنطق وحالات الفشل، قصر إلغاء البيع للمدير، قفل `x_es_stock_line` للكاشير، إصلاح Chatter، `x_currency_id` + `monetary`، وترقية واجهات Odoo 20 بالكامل | `unittest` 5/5 + `verify_ok: True` + تحقق حي بالأدمن والكاشير |
+| 2026-12-01 | الجهاز الثاني (`pc@hash`) | استكمال معايير Odoo 20 Native: جداول الفئات (`8`) والماركات (`13`) بـ `Many2one` + ترحيل 24 منتج + `<searchpanel>` + شاشات `Kanban` (`progressbar`) و`Pivot` و`Graph` للمبيعات والمشتريات + `many2one_avatar_user` والبحث بالباركود | `unittest` 5/5 + `verify_ok: True` + تحقق حي لـ 36 View بالأدمن والكاشير |
