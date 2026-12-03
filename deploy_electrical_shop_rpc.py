@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import http.cookiejar
 import json
 import os
@@ -26,6 +27,16 @@ import urllib.request
 import xmlrpc.client
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+_REPO_DIR = str(Path(__file__).resolve().parent)
+if _REPO_DIR not in sys.path:
+    sys.path.insert(0, _REPO_DIR)
+
+from es_dashboard_assets import (  # noqa: E402
+    get_executive_dashboard_css,
+    get_executive_dashboard_icon_b64,
+    get_executive_dashboard_js,
+)
 
 
 def normalize_odoo_url(url: str) -> str:
@@ -51,7 +62,10 @@ APP_NAME = "Electrical Shop"
 DEFAULT_URL = "https://hash-tech.odoo.com"
 ICON_DIR = Path(__file__).resolve().parent / "electrical_shop" / "static" / "description"
 DEFAULT_ICON_PATH = ICON_DIR / "icon.png"
-ES_ROOT_APP_NAMES = ["نقطة البيع", "المخزون", "المشتريات", "جهات الاتصال"]
+ES_ROOT_APP_NAMES = ["لوحة التحكم", "نقطة البيع", "المخزون", "المشتريات", "جهات الاتصال"]
+DASHBOARD_CLIENT_TAG = "x_es_executive_dashboard"
+DASHBOARD_VIEW_KEY = f"{MODULE_NS}.webclient_executive_dashboard"
+DASHBOARD_ASSET_NAMES = ("x_es_executive_dashboard.css", "x_es_executive_dashboard.js")
 
 
 def _load_icon_b64(filename: str) -> Optional[str]:
@@ -3899,6 +3913,7 @@ class ElectricalShopDeployer:
         self.search_view_ids: Dict[str, int] = {}
         self.window_action_ids: Dict[str, int] = {}
         self.menu_ids: Dict[str, int] = {}
+        self.dashboard_action_id: Optional[int] = None
 
     def _fields_for(self, model_name: str) -> Dict[str, Any]:
         if model_name not in self.schema_cache:
@@ -4566,6 +4581,147 @@ class ElectricalShopDeployer:
         self.log(f"[UI] Ensured {count} clean-UI extension QWeb view(s) for regular users.")
         return count
 
+    def ensure_attachment_asset(self, name: str, content: bytes, mimetype: str) -> int:
+        """Create or update a public ir.attachment asset served via `/web/content/<id>/<name>`."""
+        existing = self.client.search_read(
+            "ir.attachment",
+            [["name", "=", name], ["res_model", "=", False]],
+            fields=["id"],
+            limit=1,
+        )
+        if not existing:
+            existing = self.client.search_read(
+                "ir.attachment", [["name", "=", name]], fields=["id"], limit=1
+            )
+        att_schema = self._fields_for("ir.attachment")
+        bin_field = "raw" if "raw" in att_schema and "datas" not in att_schema else "datas"
+        b64_payload = base64.b64encode(content).decode("ascii")
+        vals = self._filter_writable(
+            "ir.attachment",
+            {
+                "name": name,
+                "type": "binary",
+                bin_field: b64_payload,
+                "mimetype": mimetype,
+                "public": True,
+                "res_model": False,
+                "res_id": 0,
+            },
+        )
+        if existing:
+            aid = int(existing[0]["id"])
+            self.client.write("ir.attachment", [aid], vals)
+            return aid
+        return self.client.create("ir.attachment", vals)
+
+    def ensure_client_action(self, name: str, tag: str) -> int:
+        """Create or update an ir.actions.client record by tag."""
+        existing = self.client.search_read(
+            "ir.actions.client", [["tag", "=", tag]], fields=["id"], limit=1
+        )
+        vals = self._filter_writable(
+            "ir.actions.client",
+            {"name": name, "tag": tag, "target": "current"},
+        )
+        if existing:
+            cid = int(existing[0]["id"])
+            self.client.write("ir.actions.client", [cid], vals)
+            return cid
+        return self.client.create("ir.actions.client", vals)
+
+    def ensure_executive_dashboard(self) -> Dict[str, int]:
+        """Deploy/update Executive Control Hub CSS/JS attachments, QWeb bootstrap view, and client action."""
+        css_bytes = get_executive_dashboard_css().encode("utf-8")
+        js_bytes = get_executive_dashboard_js().encode("utf-8")
+        css_id = self.ensure_attachment_asset(DASHBOARD_ASSET_NAMES[0], css_bytes, "text/css")
+        js_id = self.ensure_attachment_asset(DASHBOARD_ASSET_NAMES[1], js_bytes, "application/javascript")
+        css_hash = hashlib.sha256(css_bytes).hexdigest()[:8]
+        js_hash = hashlib.sha256(js_bytes).hexdigest()[:8]
+
+        arch = (
+            '<?xml version="1.0"?>\n'
+            '<data>\n'
+            '    <xpath expr="//t[@t-call=\'web.conditional_assets_tests\']" position="after">\n'
+            f'        <link rel="stylesheet" type="text/css" href="/web/content/{css_id}/{DASHBOARD_ASSET_NAMES[0]}?v={css_hash}"/>\n'
+            f'        <script type="text/javascript" src="/web/content/{js_id}/{DASHBOARD_ASSET_NAMES[1]}?v={js_hash}"/>\n'
+            '    </xpath>\n'
+            '</data>'
+        )
+
+        parent_ids = self.client.search(
+            "ir.ui.view",
+            [["key", "=", "web.webclient_bootstrap"], ["type", "=", "qweb"]],
+            limit=1,
+        )
+        view_id = 0
+        if parent_ids:
+            parent_id = int(parent_ids[0])
+            existing_view = self.client.search_read(
+                "ir.ui.view",
+                [["key", "=", DASHBOARD_VIEW_KEY], ["type", "=", "qweb"]],
+                fields=["id"],
+                limit=1,
+            )
+            vals = self._filter_writable(
+                "ir.ui.view",
+                {
+                    "name": "Electrical Shop: Executive Control Hub Assets",
+                    "type": "qweb",
+                    "key": DASHBOARD_VIEW_KEY,
+                    "inherit_id": parent_id,
+                    "mode": "extension",
+                    "priority": 98,
+                    "arch": arch,
+                    "active": True,
+                },
+            )
+            if existing_view:
+                view_id = int(existing_view[0]["id"])
+                self.client.write("ir.ui.view", [view_id], vals)
+            else:
+                view_id = self.client.create("ir.ui.view", vals)
+
+            mod, xml_name = DASHBOARD_VIEW_KEY.split(".", 1)
+            imd = self.client.search_read(
+                "ir.model.data",
+                [["module", "=", mod], ["name", "=", xml_name]],
+                fields=["id", "res_id"],
+                limit=1,
+            )
+            if imd:
+                if int(imd[0]["res_id"]) != view_id:
+                    self.client.write("ir.model.data", [int(imd[0]["id"])], {"model": "ir.ui.view", "res_id": view_id})
+            else:
+                self.client.create(
+                    "ir.model.data",
+                    {"module": mod, "name": xml_name, "model": "ir.ui.view", "res_id": view_id},
+                )
+        else:
+            self.log("[WARN] Parent view 'web.webclient_bootstrap' not found; skipping dashboard bootstrap QWeb view.")
+
+        action_id = self.ensure_client_action("لوحة التحكم التنفيذية", DASHBOARD_CLIENT_TAG)
+        self.dashboard_action_id = action_id
+        self.log(f"[DASHBOARD] Ensured client action id={action_id}, css={css_id}, js={js_id}, view={view_id}.")
+        return {"action_id": action_id, "css_id": css_id, "js_id": js_id, "view_id": view_id}
+
+    def deploy_dashboard_only(self) -> Dict[str, Any]:
+        """Update Executive Control Hub dashboard assets, client action, and manager-only menu."""
+        self.check_connection()
+        self.ensure_security_groups()
+        info = self.ensure_executive_dashboard()
+        if not self.single_root:
+            menu_id = self.ensure_menu(
+                "لوحة التحكم",
+                parent_id=None,
+                action_ref=f"ir.actions.client,{self.dashboard_action_id}",
+                sequence=5,
+                group_ids=[self.group_ids["manager"]],
+                web_icon_data=get_executive_dashboard_icon_b64(),
+            )
+            self.menu_ids["root_dashboard"] = menu_id
+            info["menu_id"] = menu_id
+        return info
+
     def ensure_report(self, spec: Dict[str, Any]) -> int:
         existing = self.client.search_read(
             "ir.actions.report",
@@ -4692,6 +4848,7 @@ class ElectricalShopDeployer:
         sequence: int = 10,
         group_ids: Optional[List[int]] = None,
         web_icon_data: Optional[str] = None,
+        action_ref: Optional[str] = None,
     ) -> int:
         domain: List[Any] = [["name", "=", name], ["parent_id", "=", parent_id if parent_id else False]]
         existing = self.client.search_read("ir.ui.menu", domain, fields=["id"], limit=1)
@@ -4700,7 +4857,9 @@ class ElectricalShopDeployer:
             "parent_id": parent_id if parent_id else False,
             "sequence": sequence,
         }
-        if action_id:
+        if action_ref:
+            vals["action"] = action_ref
+        elif action_id:
             vals["action"] = f"ir.actions.act_window,{action_id}"
         if group_ids:
             menu_schema = self._fields_for("ir.ui.menu")
@@ -4817,8 +4976,9 @@ class ElectricalShopDeployer:
         for wa in get_window_action_definitions(self.search_view_ids):
             self.window_action_ids[wa["key"]] = self.ensure_window_action(wa)
 
-        # 8. App Menus, Menu Isolation & Regular-User Clean UI
-        self.log("[8/8] Creating/updating app menus, menu visibility, and clean UI extensions...")
+        # 8. Executive Dashboard, App Menus, Menu Isolation & Regular-User Clean UI
+        self.log("[8/8] Creating/updating dashboard, app menus, menu visibility, and clean UI extensions...")
+        self.ensure_executive_dashboard()
         self._deploy_menus()
         if self.hide_other_menus:
             self.ensure_clean_ui_views()
@@ -4838,8 +4998,16 @@ class ElectricalShopDeployer:
         }
 
     def _deploy_menus(self) -> List[int]:
-        """Create either the 4 separate Electrical Shop apps (default) or a single wrapper app."""
+        """Create the 4 operational apps + manager-only Executive Control Hub (default), or a single wrapper app."""
         allowed_groups = [self.group_ids["user"]]
+        manager_groups = [self.group_ids["manager"]]
+
+        if not self.dashboard_action_id:
+            found_ca = self.client.search("ir.actions.client", [["tag", "=", DASHBOARD_CLIENT_TAG]], limit=1)
+            if found_ca:
+                self.dashboard_action_id = int(found_ca[0])
+            else:
+                self.dashboard_action_id = self.ensure_client_action("لوحة التحكم التنفيذية", DASHBOARD_CLIENT_TAG)
 
         if not self.single_root:
             # Remove legacy single wrapper root menu ('Electrical Shop') if present
@@ -4884,7 +5052,16 @@ class ElectricalShopDeployer:
                 group_ids=allowed_groups,
                 web_icon_data=_load_icon_b64("contacts.png"),
             )
-            es_root_ids = [m_pos, m_stock, m_pur, m_con]
+            m_dash = self.ensure_menu(
+                "لوحة التحكم",
+                parent_id=None,
+                action_ref=f"ir.actions.client,{self.dashboard_action_id}",
+                sequence=5,
+                group_ids=manager_groups,
+                web_icon_data=get_executive_dashboard_icon_b64(),
+            )
+            es_root_ids = [m_dash, m_pos, m_stock, m_pur, m_con]
+            self.menu_ids["root_dashboard"] = m_dash
             self.menu_ids["root_pos"] = m_pos
             self.menu_ids["root_stock"] = m_stock
             self.menu_ids["root_purchase"] = m_pur
@@ -4902,6 +5079,14 @@ class ElectricalShopDeployer:
             m_stock = self.ensure_menu("المخزون", parent_id=root_id, sequence=2, group_ids=allowed_groups)
             m_pur = self.ensure_menu("المشتريات", parent_id=root_id, sequence=3, group_ids=allowed_groups)
             m_con = self.ensure_menu("جهات الاتصال", parent_id=root_id, sequence=4, group_ids=allowed_groups)
+            m_dash = self.ensure_menu(
+                "لوحة التحكم",
+                parent_id=root_id,
+                action_ref=f"ir.actions.client,{self.dashboard_action_id}",
+                sequence=5,
+                group_ids=manager_groups,
+            )
+            self.menu_ids["root_dashboard"] = m_dash
             es_root_ids = [root_id]
 
         # Remove any legacy flat submenus directly under m_stock before placing them in 'الإعدادات'
@@ -4992,6 +5177,8 @@ class ElectricalShopDeployer:
                 raise OdooAPIError(f"Missing window action {wa['name']!r} ({wa['res_model']}); run full deploy.")
             self.window_action_ids[wa["key"]] = aid
 
+        # Update Executive Dashboard, menus & search views
+        dash_info = self.ensure_executive_dashboard()
         es_root_ids = self._deploy_menus()
         clean_ui_count = self.ensure_clean_ui_views() if self.hide_other_menus else 0
         # Update search views so Cashier/Responsible group-by filters are present
@@ -5006,6 +5193,7 @@ class ElectricalShopDeployer:
             "es_root_menus": len(es_root_ids),
             "menus": len(self.menu_ids),
             "clean_ui_views": clean_ui_count,
+            "dashboard_action": dash_info["action_id"],
             "verify": ver,
         }
 
@@ -5062,6 +5250,16 @@ class ElectricalShopDeployer:
                 if has_parent and not self.client.search("ir.ui.view", [["key", "=", ui_spec["key"]], ["type", "=", "qweb"]], limit=1):
                     missing.append(f"qweb:{ui_spec['key']}")
 
+        # Executive Control Hub Dashboard (client action, attachments, bootstrap view)
+        if not self.client.search("ir.actions.client", [["tag", "=", DASHBOARD_CLIENT_TAG]], limit=1):
+            missing.append(f"client_action:{DASHBOARD_CLIENT_TAG}")
+        for asset_name in DASHBOARD_ASSET_NAMES:
+            if not self.client.search("ir.attachment", [["name", "=", asset_name]], limit=1):
+                missing.append(f"attachment:{asset_name}")
+        has_boot = self.client.search("ir.ui.view", [["key", "=", "web.webclient_bootstrap"], ["type", "=", "qweb"]], limit=1)
+        if has_boot and not self.client.search("ir.ui.view", [["key", "=", DASHBOARD_VIEW_KEY], ["type", "=", "qweb"]], limit=1):
+            missing.append(f"qweb:{DASHBOARD_VIEW_KEY}")
+
         # Views
         dummy_btn = {a["key"]: 1 for a in get_button_server_actions()}
         for v in get_view_definitions(dummy_btn):
@@ -5103,7 +5301,7 @@ class ElectricalShopDeployer:
         # 1. Menus
         root_menus = self.client.search(
             "ir.ui.menu",
-            [["name", "in", [APP_NAME, "نقطة البيع", "المخزون", "المشتريات", "جهات الاتصال"]], ["parent_id", "=", False]],
+            [["name", "in", [APP_NAME, "لوحة التحكم", "نقطة البيع", "المخزون", "المشتريات", "جهات الاتصال"]], ["parent_id", "=", False]],
         )
         if root_menus:
             children = self.client.search("ir.ui.menu", [["parent_id", "in", root_menus]])
@@ -5115,11 +5313,21 @@ class ElectricalShopDeployer:
             self.client.unlink("ir.ui.menu", root_menus)
             counts["menus"] = len(root_menus) + len(children)
 
-        # 2. Window Actions
+        # 2. Window & Client Actions
         wa_ids = self.client.search("ir.actions.act_window", [["res_model", "in", MODEL_NAMES]])
         if wa_ids:
             self.client.unlink("ir.actions.act_window", wa_ids)
         counts["window_actions"] = len(wa_ids)
+
+        ca_ids = self.client.search("ir.actions.client", [["tag", "=", DASHBOARD_CLIENT_TAG]])
+        if ca_ids:
+            self.client.unlink("ir.actions.client", ca_ids)
+        counts["client_actions"] = len(ca_ids)
+
+        att_ids = self.client.search("ir.attachment", [["name", "in", list(DASHBOARD_ASSET_NAMES)]])
+        if att_ids:
+            self.client.unlink("ir.attachment", att_ids)
+        counts["attachments"] = len(att_ids)
 
         # 3. Reports & Paperformats
         rep_ids = self.client.search("ir.actions.report", [["model", "in", MODEL_NAMES]])
@@ -5129,7 +5337,7 @@ class ElectricalShopDeployer:
 
         qweb_keys = [t["key"] for t in get_qweb_report_definitions()["templates"]] + [
             v["key"] for v in get_clean_ui_extension_views()
-        ]
+        ] + [DASHBOARD_VIEW_KEY]
         qweb_ids = self.client.search("ir.ui.view", [["key", "in", qweb_keys]])
         if qweb_ids:
             self.client.unlink("ir.ui.view", qweb_ids)
@@ -5202,7 +5410,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--protocol", choices=["auto", "json2", "web", "jsonrpc", "xmlrpc"], default="auto", help="API transport protocol (default: auto)")
     parser.add_argument("--single-root", action="store_true", help="Use 1 unified Electrical Shop app icon instead of the 4 separate apps")
     parser.add_argument("--no-hide-other-menus", action="store_true", help="Do not restrict non-Electrical-Shop root menus to System Administrators")
-    parser.add_argument("--menus-and-security-only", action="store_true", help="Only update security groups, ACLs, 4-app menus, and non-ES menu hiding")
+    parser.add_argument("--menus-and-security-only", action="store_true", help="Only update security groups, ACLs, dashboard, 5-app menus, and non-ES menu hiding")
+    parser.add_argument("--dashboard-only", action="store_true", help="Only update the manager Executive Control Hub dashboard assets, client action, and menu")
     parser.add_argument("--reports-only", action="store_true", help="Only update paperformats, QWeb templates, reports, and company report layout")
     parser.add_argument("--check", action="store_true", help="Read-only connectivity & schema compatibility check")
     parser.add_argument("--verify-only", action="store_true", help="Only verify existing Electrical Shop components without modifying anything")
@@ -5254,6 +5463,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(f"  {k}: {v}")
         print(f"  verify_ok: {summary['verify']['ok']}")
         return 0 if summary["verify"]["ok"] else 1
+    if args.dashboard_only:
+        summary = deployer.deploy_dashboard_only()
+        print("\n=== Dashboard Update Summary ===")
+        for k, v in summary.items():
+            print(f"  {k}: {v}")
+        return 0
     if args.reports_only:
         summary = deployer.deploy_reports_only()
         print("\n=== Reports Update Summary ===")

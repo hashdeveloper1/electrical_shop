@@ -9,11 +9,14 @@ Runs completely offline with a stateful in-memory mock Odoo 20 server.
 import ast
 import datetime
 import re
+import shutil
+import subprocess
 import unittest
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional
 
 import deploy_electrical_shop_rpc as mod
+import es_dashboard_assets as dash_assets
 
 
 # ---------------------------------------------------------------------------
@@ -53,8 +56,10 @@ class MockOdoo20Client:
         "base.automation": {f: {} for f in ("id", "name", "model_id", "trigger", "trigger_field_ids", "filter_domain", "active")},
         "ir.ui.view": {f: {} for f in ("id", "name", "model", "type", "arch", "priority", "active", "key", "inherit_id", "mode")},
         "ir.actions.act_window": {f: {} for f in ("id", "name", "res_model", "view_mode", "target", "domain", "context", "search_view_id", "help")},
+        "ir.actions.client": {f: {} for f in ("id", "name", "tag", "target", "params")},
         "ir.actions.report": {f: {} for f in ("id", "name", "model", "report_type", "report_name", "report_file", "print_report_name", "paperformat_id", "binding_model_id", "binding_type")},
         "report.paperformat": {f: {} for f in ("id", "name", "default", "format", "page_height", "page_width", "orientation", "margin_top", "margin_bottom", "margin_left", "margin_right", "header_line", "header_spacing", "disable_shrinking", "dpi")},
+        "ir.attachment": {f: {} for f in ("id", "name", "type", "raw", "datas", "mimetype", "public", "res_model", "res_id")},
         "ir.ui.menu": {f: {} for f in ("id", "name", "parent_id", "action", "sequence", "group_ids", "web_icon_data")},
         "ir.model.data": {f: {} for f in ("id", "module", "name", "model", "res_id")},
         "res.users": {f: {} for f in ("id", "name", "login")},
@@ -393,6 +398,18 @@ class TestElectricalShopRPC(unittest.TestCase):
             self.assertNotIn("db_expiration_tag_backend", arch)
             ET.fromstring(arch)
 
+        # Executive Control Hub CSS/JS invariants (strict scoping & valid syntax)
+        dash_css = dash_assets.get_executive_dashboard_css()
+        self.assertIn(".es-dash-host", dash_css)
+        self.assertNotRegex(dash_css, r"(?m)^\s*(?:body|html|\*)\s*\{")
+        dash_js = dash_assets.get_executive_dashboard_js()
+        self.assertIn(mod.DASHBOARD_CLIENT_TAG, dash_js)
+        self.assertNotIn("expired_subscription_block_ui", dash_js)
+        self.assertNotIn("db_expiration_tag_backend", dash_js)
+        if shutil.which("node"):
+            res = subprocess.run(["node", "--check"], input=dash_js.encode("utf-8"), capture_output=True)
+            self.assertEqual(res.returncode, 0, res.stderr.decode("utf-8", errors="replace"))
+
     def test_python_safe_eval_ast_validity(self):
         # 1. Compute snippets must parse cleanly and never use bare `env[`
         computes = mod._get_field_compute_code()
@@ -617,13 +634,14 @@ class TestElectricalShopRPC(unittest.TestCase):
             if vrec.get("type") == "form":
                 self.assertNotRegex(vrec["arch"], r'name="\{[^}]+\}"')
 
-        # Confirm 4 separate ES root menus exist with icons, no wrapper 'Electrical Shop', and non-ES roots restricted to [5]
+        # Confirm 4 operational ES root menus + 1 manager-only 'لوحة التحكم' exist with icons, and non-ES roots restricted to [5]
         root_menus = [m for m in mock.tables["ir.ui.menu"].values() if m.get("parent_id") is False]
         root_names = {m["name"]: m for m in root_menus}
         for app_name in mod.ES_ROOT_APP_NAMES:
             self.assertIn(app_name, root_names)
             self.assertTrue(root_names[app_name].get("web_icon_data"))
-            self.assertEqual(root_names[app_name]["group_ids"], [deployer.group_ids["user"]])
+            expected_groups = [deployer.group_ids["manager"]] if app_name == "لوحة التحكم" else [deployer.group_ids["user"]]
+            self.assertEqual(root_names[app_name]["group_ids"], expected_groups)
         self.assertNotIn(mod.APP_NAME, root_names)
         for non_es in ("Discuss", "Apps", "Settings"):
             self.assertEqual(root_names[non_es]["group_ids"], [5])
@@ -656,7 +674,7 @@ class TestElectricalShopRPC(unittest.TestCase):
         # --menus-and-security-only path must also succeed idempotently
         ms_summary = deployer.deploy_menus_and_security()
         self.assertTrue(ms_summary["verify"]["ok"])
-        self.assertEqual(ms_summary["es_root_menus"], 4)
+        self.assertEqual(ms_summary["es_root_menus"], 5)
 
         # Cleanup must remove all x_es_* models and 4 ES root menus cleanly
         clean = deployer.cleanup()

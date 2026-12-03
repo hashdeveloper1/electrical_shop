@@ -10,15 +10,15 @@
 - **الرابط:** `https://edu-hashtech.odoo.com`
 - **بروتوكول الاتصال المستخدم:** `--protocol web` (باستخدام متغيرات البيئة `ODOO_USERNAME` و `ODOO_PASSWORD` — بدون حفظ أي كلمات مرور حقيقية في المستودع)
 - **الحالة العامة:** مستقرة وتعمل بالكامل (`[VERIFY] PASSED — missing items: 0`)
-- **آخر تحديث للحالة:** 2026-12-01
+- **آخر تحديث للحالة:** 2026-12-03
 
 ### المكونات المنشورة والمُعتمدة على Odoo Online
 
 1. **النظام الأساسي المستقل (`x_es_*`):**
    - **16 موديل مستقل (بأسماء عربية في `ir.model`):**
      `x_es_partner`, `x_es_location`, `x_es_product_category`, `x_es_product_brand`, `x_es_product`, `x_es_stock_line`, `x_es_stock_transfer`, `x_es_stock_transfer_line`, `x_es_damaged_item`, `x_es_purchase_order`, `x_es_purchase_line`, `x_es_sale_order`, `x_es_sale_line`, `x_es_payment_wizard`, `x_es_barcode_label_wizard`, `x_es_barcode_label_line`.
-   - **5 تسلسلات (Sequences)**، **32 قاعدة صلاحيات (ACLs)** (`x_es_stock_line` قراءة فقط للكاشير)، **33 قيمة افتراضية (Defaults)** (شاملة عملة الشركة `x_currency_id`)، **16 Server Action للأزرار**، **41 قاعدة أتمتة وحماية وتحقق**، **36 شاشة عرض Odoo 20** (شاملة `Kanban` بـ `progressbar`، و`Pivot`، و`Graph`، و`<searchpanel>`، و`x_es_location.search`)، و**15 إجراء نافذة**، و**22 قائمة**.
-   - **4 تطبيقات رئيسية مستقلة بأيقوناتها:** `نقطة البيع`، `المخزون`، `المشتريات`، `جهات الاتصال` (مع قصر قوائم Odoo الأخرى على مدير النظام فقط).
+   - **5 تسلسلات (Sequences)**، **32 قاعدة صلاحيات (ACLs)** (`x_es_stock_line` قراءة فقط للكاشير)، **33 قيمة افتراضية (Defaults)** (شاملة عملة الشركة `x_currency_id`)، **16 Server Action للأزرار**، **41 قاعدة أتمتة وحماية وتحقق**، **36 شاشة عرض Odoo 20** (شاملة `Kanban` بـ `progressbar`، و`Pivot`، و`Graph`، و`<searchpanel>`، و`x_es_location.search`)، و**15 إجراء نافذة**، و**23 قائمة**، وإجراء عميل **لوحة التحكم التنفيذية** (`x_es_executive_dashboard`).
+   - **5 تطبيقات رئيسية مستقلة بأيقوناتها:** `نقطة البيع`، `المخزون`، `المشتريات`، `جهات الاتصال` (للكاشير والمدير) + **`لوحة التحكم`** (مقصورة حصرياً على مدير النظام `group_es_manager`، مع قصر قوائم Odoo الأخرى على `base.group_system` فقط).
 
 2. **المرحلة الأولى المكتملة — Odoo Quality & Stabilization + Odoo 20 Native Polish (مرفوعة ومتحققة حياً):**
    - **منطق العمليات وحالات الفشل:**
@@ -53,7 +53,12 @@
    - **صفحة الدخول (`/web/login`):** إزالة رابط `Powered by Odoo`.
    - **الأدمن (`is_system = True`):** لا تُحقن له أي قواعد إخفاء ويحتفظ بكامل أدوات Odoo.
 
-4. **البيانات التجريبية وحسابات الاختبار (`seed_electrical_shop_demo.py`):**
+4. **لوحة التحكم التنفيذية للمديرين (`--dashboard-only` / `es_dashboard_assets.py`):**
+   - تطبيق خامس مستقل (`لوحة التحكم` — Client Action `x_es_executive_dashboard` id=303، مرفقات عامة `ir.attachment` بـ `raw` + `mimetype`، وقالب QWeb `x_electrical_shop.webclient_executive_dashboard`) مبني **بالكامل على الـ 16 موديلاً الحالية دون أي تعديل على قاعدة البيانات**.
+   - **4 محاور تفاعلية:** `نظرة تنفيذية`، `المبيعات والعملاء`، `المخزون والحركات`، `المشتريات والموردون` — مع فلاتر الفترة والفرع والمظهر الفاتح/الداكن والطباعة ورسوم `Chart.js` والضغط للانتقال الفوري لسجلات أودو.
+   - **الأمان:** متاح حصرياً لمدير النظام (`admin@gmail.com` و`manager2@gmail.com`) ومخفي تماماً عن الكاشيرين (`cashier1@gmail.com`).
+
+5. **البيانات التجريبية وحسابات الاختبار (`seed_electrical_shop_demo.py`):**
    - بيانات عربية واقعية تشمل الفروع والمخازن و24 منتجاً بصور 400×400 وفواتير شراء وبيع وتحويلات وتوالف.
    - حسابات اختبار تجريبية (لا تُستخدم في الإنتاج): `cashier1@gmail.com`، `cashier2@gmail.com`، `storekeeper@gmail.com`، `manager2@gmail.com`.
 
@@ -78,3 +83,4 @@
 | 2026-12-01 | الجهاز الثاني (`pc@hash`) | تأسيس مساحة العمل المشتركة (`AGENTS.md`, `.agents/SYNC_STATE.md`, `.gitignore`) وتوحيد مسارات `DEPLOY_RPC_README.md` وتجهيز الرفع لـ GitHub | `py_compile` + `unittest` 4/4 |
 | 2026-12-01 | الجهاز الثاني (`pc@hash`) | تنفيذ ونشر المرحلة الأولى (`Odoo Quality & Stabilization`): تحصين المنطق وحالات الفشل، قصر إلغاء البيع للمدير، قفل `x_es_stock_line` للكاشير، إصلاح Chatter، `x_currency_id` + `monetary`، وترقية واجهات Odoo 20 بالكامل | `unittest` 5/5 + `verify_ok: True` + تحقق حي بالأدمن والكاشير |
 | 2026-12-01 | الجهاز الثاني (`pc@hash`) | استكمال معايير Odoo 20 Native: جداول الفئات (`8`) والماركات (`13`) بـ `Many2one` + ترحيل 24 منتج + `<searchpanel>` + شاشات `Kanban` (`progressbar`) و`Pivot` و`Graph` للمبيعات والمشتريات + `many2one_avatar_user` والبحث بالباركود | `unittest` 5/5 + `verify_ok: True` + تحقق حي لـ 36 View بالأدمن والكاشير |
+| 2026-12-03 | الجهاز الأول (`hash`) | بناء ونشر تطبيق **لوحة التحكم التنفيذية (`لوحة التحكم` / `x_es_executive_dashboard`)** للمديرين فقط عبر `es_dashboard_assets.py` فوق نفس الجداول الحالية دون تعديل Schema (تصميم Control Hub داكن/فاتح + 4 محاور + Chart.js + Drill-down) | `unittest` 5/5 + `node --check` + تحقق حي لـ Admin و`manager2` و`cashier1` + `--verify-only` |

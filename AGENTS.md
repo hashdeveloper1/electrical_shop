@@ -35,8 +35,9 @@ This repository is the single source of truth for the standalone **Electrical Sh
 
 - `deploy_electrical_shop_rpc.py`: Pure Python 3 standard-library deployer (zero third-party dependencies). Builds and maintains the entire standalone `x_es_*` system on Odoo 20 Enterprise without requiring standard Sales, Inventory, Purchase, POS, or Invoicing apps.
   - Supports `--protocol auto|json2|web|jsonrpc|xmlrpc` (use `--protocol web` for educational/trial Odoo Online instances such as `https://edu-hashtech.odoo.com`).
-  - Key flags: `--check`, `--verify-only`, `--reports-only`, `--menus-and-security-only`, `--single-root`, `--no-hide-other-menus`, `--cleanup --yes`.
-  - Current baseline: 16 `x_es_*` models (Arabic display names, including `x_es_product_category` & `x_es_product_brand`), 5 sequences, 32 ACLs (`x_es_stock_line` read-only for Cashier), 33 defaults (including company currency `x_currency_id`), 16 button server actions, 41 automations, 36 Odoo 20 XML views (including Sale/Purchase `kanban` with `progressbar` + `pivot` + `graph`, Product `<searchpanel>`, and `x_es_location.search`), 15 window actions, 22 menus, 3 QWeb reports + 2 custom paperformats, 2 Clean UI QWeb extensions, and 4 standalone Arabic root apps (`نقطة البيع`, `المخزون`, `المشتريات`, `جهات الاتصال`).
+  - Key flags: `--check`, `--verify-only`, `--reports-only`, `--menus-and-security-only`, `--dashboard-only`, `--single-root`, `--no-hide-other-menus`, `--cleanup --yes`.
+  - Current baseline: 16 `x_es_*` models (Arabic display names, including `x_es_product_category` & `x_es_product_brand`), 5 sequences, 32 ACLs (`x_es_stock_line` read-only for Cashier), 33 defaults (including company currency `x_currency_id`), 16 button server actions, 41 automations, 36 Odoo 20 XML views (including Sale/Purchase `kanban` with `progressbar` + `pivot` + `graph`, Product `<searchpanel>`, and `x_es_location.search`), 15 window actions, 1 OWL 3 Client Action (`x_es_executive_dashboard`), 23 menus, 3 QWeb reports + 2 custom paperformats, 2 Clean UI QWeb extensions, 4 operational Arabic root apps (`نقطة البيع`, `المخزون`, `المشتريات`, `جهات الاتصال`) + 1 manager-only Executive Dashboard root app (`لوحة التحكم`).
+- `es_dashboard_assets.py`: Pure stdlib asset module generating the 128×128 PNG dashboard app icon, strictly scoped `.es-dash-host` dark/light Control Hub CSS, and Odoo 20 OWL 3 Client Action JS (`x_es_executive_dashboard`) stored in `ir.attachment` via `raw` + `mimetype`.
 - `seed_electrical_shop_demo.py`: Safely wipes `x_es_*` transactional/master data and seeds realistic Arabic demo records + 400×400 Pillow-rendered product images by executing the live Odoo 20 actions/automations.
 - `test_deploy_electrical_shop_rpc.py`: Offline test suite using `MockOdoo20Client` that validates URL normalization, Odoo 20 XML/QWeb rules, `safe_eval` AST constraints, full deployment, idempotency (zero duplicate rows on re-deploy), partial deploy (`--menus-and-security-only`), and clean `--cleanup`.
 - `DEPLOY_RPC_README.md`: Arabic operational runbook for deploying and verifying the system.
@@ -73,7 +74,7 @@ All changes to `deploy_electrical_shop_rpc.py` MUST obey these rules (enforced b
 
 ```bash
 # 1. Syntax check + unit tests (always run before deploy or commit)
-python3 -m py_compile deploy_electrical_shop_rpc.py seed_electrical_shop_demo.py test_deploy_electrical_shop_rpc.py
+python3 -m py_compile deploy_electrical_shop_rpc.py es_dashboard_assets.py seed_electrical_shop_demo.py test_deploy_electrical_shop_rpc.py
 python3 -m unittest test_deploy_electrical_shop_rpc.py -v
 
 # 2. Read-only connection / verification check on Odoo Online
@@ -81,6 +82,7 @@ python3 deploy_electrical_shop_rpc.py --url https://edu-hashtech.odoo.com --prot
 python3 deploy_electrical_shop_rpc.py --url https://edu-hashtech.odoo.com --protocol web --verify-only
 
 # 3. Targeted live updates
+python3 deploy_electrical_shop_rpc.py --url https://edu-hashtech.odoo.com --protocol web --dashboard-only
 python3 deploy_electrical_shop_rpc.py --url https://edu-hashtech.odoo.com --protocol web --reports-only
 python3 deploy_electrical_shop_rpc.py --url https://edu-hashtech.odoo.com --protocol web --menus-and-security-only
 
