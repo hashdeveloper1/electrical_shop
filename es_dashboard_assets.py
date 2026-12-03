@@ -583,6 +583,56 @@ def get_executive_dashboard_css() -> str:
 .es-dash-host .es-bar-fill { height: 100%; border-radius: 4px; }
 .es-dash-host .es-stock-val { font-size: 11px; font-family: var(--es-mono); font-weight: 700; min-width: 72px; text-align: left; }
 
+/* ─── AGING BUCKETS & PAYMENT HEALTH ─── */
+.es-dash-host .es-aging-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.es-dash-host .es-aging-box {
+  background: var(--es-bg3);
+  border: 1px solid var(--es-bdr);
+  border-radius: 10px;
+  padding: 10px 11px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+.es-dash-host .es-aging-box:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--es-accent-rgb), 0.5);
+}
+.es-dash-host .es-aging-box.ok   { border-right: 3px solid var(--es-green); }
+.es-dash-host .es-aging-box.warn { border-right: 3px solid var(--es-amber); }
+.es-dash-host .es-aging-box.crit { border-right: 3px solid var(--es-red); }
+.es-dash-host .es-aging-lbl { font-size: 10.5px; color: var(--es-tx2); font-weight: 600; margin-bottom: 4px; }
+.es-dash-host .es-aging-val { font-size: 15px; font-weight: 700; font-family: var(--es-mono); margin-bottom: 2px; }
+.es-dash-host .es-aging-cnt { font-size: 10px; color: var(--es-tx2); font-family: var(--es-mono); }
+
+.es-dash-host .es-health-bar {
+  display: flex;
+  height: 12px;
+  width: 100%;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--es-bg4);
+  margin: 6px 0 12px;
+}
+.es-dash-host .es-health-seg { height: 100%; transition: width 0.35s ease; }
+.es-dash-host .es-health-legend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.es-dash-host .es-hl-item {
+  background: var(--es-bg3);
+  border: 1px solid var(--es-bdr);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.es-dash-host .es-hl-top { font-size: 10.5px; color: var(--es-tx2); display: flex; align-items: center; gap: 5px; margin-bottom: 3px; }
+.es-dash-host .es-hl-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.es-dash-host .es-hl-val { font-size: 13px; font-weight: 700; font-family: var(--es-mono); }
+
 .es-dash-host .es-footnote {
   margin-top: 10px;
   font-size: 11px;
@@ -736,6 +786,13 @@ def get_executive_dashboard_js() -> str:
             return isNaN(d.getTime()) ? null : d;
         }
 
+        function toOdooUtc(d) {
+            if (!d || isNaN(d.getTime())) {
+                return "";
+            }
+            return d.toISOString().slice(0, 19).replace("T", " ");
+        }
+
         function getPeriodBounds(periodKey) {
             if (!periodKey || periodKey === "all") {
                 return { curStart: null, curEnd: null, prevStart: null, prevEnd: null, label: "كل الفترات" };
@@ -814,6 +871,8 @@ def get_executive_dashboard_js() -> str:
                 this.action = useService("action");
                 this.charts = [];
                 this.raw = null;
+                this.loadedAll = false;
+                this.loadedSinceMs = 0;
                 this.state = {
                     tab: (window.localStorage && localStorage.getItem(STORAGE_TAB)) || "overview",
                     period: "all",
@@ -871,8 +930,15 @@ def get_executive_dashboard_js() -> str:
                     }
                     var perEl = target.closest("[data-period]");
                     if (perEl) {
-                        self.state.period = perEl.getAttribute("data-period");
-                        self._render();
+                        var nextPeriod = perEl.getAttribute("data-period");
+                        self.state.period = nextPeriod;
+                        var nextBounds = getPeriodBounds(nextPeriod);
+                        var needReload = !self.raw || (!self.loadedAll && (!nextBounds.prevStart || nextBounds.prevStart.getTime() < self.loadedSinceMs));
+                        if (needReload) {
+                            self._loadAll();
+                        } else {
+                            self._render();
+                        }
                         return;
                     }
                     var toolEl = target.closest("[data-tool]");
@@ -943,31 +1009,45 @@ def get_executive_dashboard_js() -> str:
                 this.state.error = "";
                 this._render();
                 try {
+                    var bounds = getPeriodBounds(this.state.period);
+                    var dateDomain = bounds.prevStart ? [["x_date", ">=", toOdooUtc(bounds.prevStart)]] : [];
                     var res = await Promise.all([
                         this.orm.searchRead("x_es_location", [], ["id", "x_name", "x_location_type", "x_active"], { limit: 200 }),
                         this.orm.searchRead("x_es_product_category", [], ["id", "x_name"], { limit: 200 }),
                         this.orm.searchRead("x_es_product_brand", [], ["id", "x_name"], { limit: 200 }),
-                        this.orm.searchRead("x_es_product", [], ["id", "x_name", "x_code", "x_barcode", "x_category_id", "x_brand_id", "x_cost_price", "x_sale_price", "x_total_qty", "x_active"], { limit: 2000 }),
+                        this.orm.searchRead("x_es_product", [], ["id", "x_name", "x_code", "x_barcode", "x_category_id", "x_brand_id", "x_cost_price", "x_sale_price", "x_min_qty", "x_is_low_stock", "x_total_qty", "x_active"], { limit: 2000 }),
                         this.orm.searchRead("x_es_stock_line", [], ["id", "x_product_id", "x_location_id", "x_qty"], { limit: 5000 }),
-                        this.orm.searchRead("x_es_sale_order", [], ["id", "x_name", "x_customer_id", "x_selling_location_id", "x_date", "x_user_id", "x_state", "x_total_amount", "x_amount_paid", "x_amount_due", "x_payment_state"], { limit: 5000, order: "x_date desc, id desc" }),
-                        this.orm.searchRead("x_es_sale_line", [], ["id", "x_order_id", "x_product_id", "x_qty", "x_unit_price", "x_subtotal"], { limit: 15000 }),
-                        this.orm.searchRead("x_es_purchase_order", [], ["id", "x_name", "x_vendor_id", "x_receiving_location_id", "x_date", "x_user_id", "x_state", "x_total_amount", "x_amount_paid", "x_amount_due", "x_payment_state"], { limit: 5000, order: "x_date desc, id desc" }),
-                        this.orm.searchRead("x_es_stock_transfer", [], ["id", "x_name", "x_from_location_id", "x_to_location_id", "x_date", "x_user_id", "x_state"], { limit: 2000, order: "x_date desc, id desc" }),
-                        this.orm.searchRead("x_es_damaged_item", [], ["id", "x_name", "x_product_id", "x_location_id", "x_qty_damaged", "x_reason", "x_date", "x_state"], { limit: 2000, order: "x_date desc, id desc" }),
+                        this.orm.searchRead("x_es_sale_order", dateDomain, ["id", "x_name", "x_customer_id", "x_selling_location_id", "x_date", "x_user_id", "x_state", "x_currency_id", "x_total_amount", "x_amount_paid", "x_amount_due", "x_payment_state", "x_total_profit", "x_profit_margin"], { limit: 5000, order: "x_date desc, id desc" }),
+                        this.orm.searchRead("x_es_purchase_order", dateDomain, ["id", "x_name", "x_vendor_id", "x_receiving_location_id", "x_date", "x_user_id", "x_state", "x_currency_id", "x_total_amount", "x_amount_paid", "x_amount_due", "x_payment_state"], { limit: 5000, order: "x_date desc, id desc" }),
+                        this.orm.searchRead("x_es_stock_transfer", dateDomain, ["id", "x_name", "x_from_location_id", "x_to_location_id", "x_date", "x_user_id", "x_state"], { limit: 2000, order: "x_date desc, id desc" }),
+                        this.orm.searchRead("x_es_damaged_item", dateDomain, ["id", "x_name", "x_product_id", "x_location_id", "x_qty_damaged", "x_reason", "x_date", "x_state"], { limit: 2000, order: "x_date desc, id desc" }),
                         this.orm.searchRead("x_es_partner", [], ["id", "x_name", "x_phone", "x_partner_type", "x_total_sales", "x_total_sales_paid", "x_total_sales_due", "x_total_purchases", "x_total_purchases_paid", "x_total_purchases_due"], { limit: 2000 }),
                     ]);
+                    var sales = res[5] || [];
+                    var compIds = sales.filter(function (o) { return o.x_state === "completed"; }).map(function (o) { return o.id; });
+                    var saleLines = [];
+                    if (compIds.length > 0) {
+                        saleLines = await this.orm.searchRead(
+                            "x_es_sale_line",
+                            [["x_order_id", "in", compIds]],
+                            ["id", "x_order_id", "x_product_id", "x_qty", "x_unit_price", "x_unit_cost", "x_subtotal", "x_profit"],
+                            { limit: 15000 }
+                        );
+                    }
+                    this.loadedAll = !bounds.prevStart;
+                    this.loadedSinceMs = bounds.prevStart ? bounds.prevStart.getTime() : 0;
                     this.raw = {
                         locations: res[0] || [],
                         categories: res[1] || [],
                         brands: res[2] || [],
                         products: res[3] || [],
                         stockLines: res[4] || [],
-                        sales: res[5] || [],
-                        saleLines: res[6] || [],
-                        purchases: res[7] || [],
-                        transfers: res[8] || [],
-                        damaged: res[9] || [],
-                        partners: res[10] || [],
+                        sales: sales,
+                        saleLines: saleLines || [],
+                        purchases: res[6] || [],
+                        transfers: res[7] || [],
+                        damaged: res[8] || [],
+                        partners: res[9] || [],
                     };
                     var now = new Date();
                     this.state.lastSync = now.toTimeString().slice(0, 5);
@@ -1017,16 +1097,69 @@ def get_executive_dashboard_js() -> str:
                 var totalSalesDue = 0;
                 var completedOrderIds = {};
                 var orderMap = {};
+                var primaryCurId = 0;
+                var mixedCurrencyCount = 0;
+
+                // Receivables Aging buckets & Payment Health breakdown
+                var nowMs = Date.now();
+                var aging = {
+                    b0_15: { amount: 0, count: 0 },
+                    b16_30: { amount: 0, count: 0 },
+                    b30_plus: { amount: 0, count: 0 },
+                };
+                var payHealth = {
+                    paid: { amount: 0, count: 0 },
+                    partial: { amount: 0, count: 0 },
+                    not_paid: { amount: 0, count: 0 },
+                };
+
                 completedSales.forEach(function (o) {
-                    totalSales += Number(o.x_total_amount || 0);
-                    totalSalesPaid += Number(o.x_amount_paid || 0);
-                    totalSalesDue += Number(o.x_amount_due || 0);
+                    var cid = m2oId(o.x_currency_id);
+                    if (!primaryCurId && cid) {
+                        primaryCurId = cid;
+                    }
+                    if (cid && primaryCurId && cid !== primaryCurId) {
+                        mixedCurrencyCount += 1;
+                        return;
+                    }
+                    var tot = Number(o.x_total_amount || 0);
+                    var paid = Number(o.x_amount_paid || 0);
+                    var due = Number(o.x_amount_due || 0);
+                    totalSales += tot;
+                    totalSalesPaid += paid;
+                    totalSalesDue += due;
                     completedOrderIds[o.id] = true;
                     orderMap[o.id] = o;
+
+                    var pst = o.x_payment_state || "not_paid";
+                    if (!payHealth[pst]) {
+                        pst = "not_paid";
+                    }
+                    payHealth[pst].amount += tot;
+                    payHealth[pst].count += 1;
+
+                    if (due > 0) {
+                        var od = parseOdooDate(o.x_date);
+                        var ageDays = od ? Math.max(0, Math.floor((nowMs - od.getTime()) / 86400000)) : 0;
+                        if (ageDays <= 15) {
+                            aging.b0_15.amount += due;
+                            aging.b0_15.count += 1;
+                        } else if (ageDays <= 30) {
+                            aging.b16_30.amount += due;
+                            aging.b16_30.count += 1;
+                        } else {
+                            aging.b30_plus.amount += due;
+                            aging.b30_plus.count += 1;
+                        }
+                    }
                 });
 
                 var prevTotalSales = 0;
                 prevCompletedSales.forEach(function (o) {
+                    var cid = m2oId(o.x_currency_id);
+                    if (cid && primaryCurId && cid !== primaryCurId) {
+                        return;
+                    }
                     prevTotalSales += Number(o.x_total_amount || 0);
                 });
 
@@ -1035,8 +1168,9 @@ def get_executive_dashboard_js() -> str:
                 var prevAov = prevCompletedSales.length > 0 ? prevTotalSales / prevCompletedSales.length : 0;
                 var collectionPct = totalSales > 0 ? (totalSalesPaid / totalSales) * 100 : 0;
 
-                // Estimate Profit from sale lines using product AVCO (x_cost_price)
+                // Compute Real Profit using frozen x_unit_cost / x_profit (fallback to AVCO if unfrozen)
                 var totalCogs = 0;
+                var hasFrozenLines = false;
                 var prodSalesAgg = {};
                 var catSalesAgg = {};
                 var brandSalesAgg = {};
@@ -1049,7 +1183,11 @@ def get_executive_dashboard_js() -> str:
                     var prod = prodMap[pid] || {};
                     var qty = Number(line.x_qty || 0);
                     var sub = Number(line.x_subtotal || 0);
-                    var cost = qty * Number(prod.x_cost_price || 0);
+                    var frozenUnit = Number(line.x_unit_cost || 0);
+                    if (frozenUnit > 0) {
+                        hasFrozenLines = true;
+                    }
+                    var cost = frozenUnit > 0 ? (qty * frozenUnit) : (qty * Number(prod.x_cost_price || 0));
                     totalCogs += cost;
 
                     if (!prodSalesAgg[pid]) {
@@ -1213,12 +1351,30 @@ def get_executive_dashboard_js() -> str:
                     invByBrand[bName] = (invByBrand[bName] || 0) + costVal;
 
                     if (qty <= 0) {
-                        outOfStock.push({ id: p.id, name: p.x_name, code: p.x_code || "", qty: qty, cost: Number(p.x_cost_price || 0) });
-                    } else if (qty <= 3) {
-                        lowStock.push({ id: p.id, name: p.x_name, code: p.x_code || "", qty: qty, cost: Number(p.x_cost_price || 0) });
+                        var mQty0 = Number(p.x_min_qty || 0) > 0 ? Number(p.x_min_qty) : 3;
+                        outOfStock.push({ id: p.id, name: p.x_name, code: p.x_code || "", qty: qty, minQty: mQty0, cost: Number(p.x_cost_price || 0) });
+                    } else {
+                        var mQty = Number(p.x_min_qty || 0);
+                        var isLow = p.x_is_low_stock || (mQty > 0 ? qty <= mQty : qty <= 3);
+                        if (isLow) {
+                            lowStock.push({ id: p.id, name: p.x_name, code: p.x_code || "", qty: qty, minQty: mQty > 0 ? mQty : 3, cost: Number(p.x_cost_price || 0) });
+                        }
                     }
                 });
                 lowStock.sort(function (a, b) { return a.qty - b.qty; });
+                var suggestedPurchases = outOfStock.concat(lowStock).map(function (p) {
+                    var target = Math.max(Math.ceil((p.minQty || 3) * 2), 2);
+                    var req = Math.max(target - Math.max(0, p.qty), 1);
+                    return {
+                        id: p.id,
+                        name: p.name,
+                        code: p.code,
+                        qty: p.qty,
+                        minQty: p.minQty || 3,
+                        reqQty: req,
+                        estCost: req * (p.cost || 0),
+                    };
+                });
 
                 // ── TRANSFERS & DAMAGED ──
                 var transfersCur = raw.transfers.filter(function (t) {
@@ -1268,6 +1424,12 @@ def get_executive_dashboard_js() -> str:
                     collectionPct: collectionPct,
                     estProfit: estProfit,
                     profitMargin: profitMargin,
+                    hasFrozenLines: hasFrozenLines,
+                    netCashFlow: totalSalesPaid - totalPurPaid,
+                    aging: aging,
+                    payHealth: payHealth,
+                    mixedCurrencyCount: mixedCurrencyCount,
+                    suggestedPurchases: suggestedPurchases,
                     salesByBranch: salesByBranch,
                     catSalesAgg: catSalesAgg,
                     brandSalesAgg: brandSalesAgg,
@@ -1372,13 +1534,12 @@ def get_executive_dashboard_js() -> str:
 
                 var bodyHtml = "";
                 var metrics = null;
-                if (st.loading) {
-                    bodyHtml = '<div class="es-loading"><div class="es-spin"></div><div>جاري تحميل المؤشرات الحية من قاعدة البيانات...</div></div>';
-                } else if (st.error) {
-                    bodyHtml = '<div class="es-loading"><div style="color:var(--es-red);font-weight:700;">' + esc(st.error) + '</div>' +
-                        '<button type="button" class="es-tool-btn" data-tool="refresh">إعادة المحاولة</button></div>';
-                } else if (this.raw) {
+                var warnBadge = "";
+                if (!st.loading && !st.error && this.raw) {
                     metrics = this._computeMetrics();
+                    if (metrics.mixedCurrencyCount > 0) {
+                        warnBadge = '<span class="es-badge b-a">⚠ تم تجاهل ' + metrics.mixedCurrencyCount + ' فاتورة بعملة مختلفة</span>';
+                    }
                     if (st.tab === "overview") {
                         bodyHtml = this._renderOverview(metrics);
                     } else if (st.tab === "sales") {
@@ -1388,8 +1549,14 @@ def get_executive_dashboard_js() -> str:
                     } else {
                         bodyHtml = this._renderPurchases(metrics);
                     }
+                } else if (st.loading) {
+                    bodyHtml = '<div class="es-loading"><div class="es-spin"></div><div>جاري تحميل المؤشرات الحية من قاعدة البيانات...</div></div>';
+                } else if (st.error) {
+                    bodyHtml = '<div class="es-loading"><div style="color:var(--es-red);font-weight:700;">' + esc(st.error) + '</div>' +
+                        '<button type="button" class="es-tool-btn" data-tool="refresh">إعادة المحاولة</button></div>';
                 }
 
+                topbarHtml = topbarHtml.replace('</div><div class="es-filters">', warnBadge + '</div><div class="es-filters">');
                 this.rootEl.innerHTML = sidebarHtml + '<div class="es-main">' + topbarHtml + '<div class="es-content">' + bodyHtml + '</div></div>';
                 if (metrics) {
                     this._mountCharts(metrics);
@@ -1407,24 +1574,33 @@ def get_executive_dashboard_js() -> str:
             }
 
             _renderOverview(m) {
+                var profitLbl = m.hasFrozenLines ? "صافي الربح الحقيقي" : "الربح التقديري*";
+                var profitTag = m.hasFrozenLines ? "تكلفة ثابتة" : "AVCO";
                 var kpis = '<div class="es-kpi-grid">' +
                     this._kpiCard({ lbl: "إجمالي المبيعات", val: fmtMoney(m.totalSales), cls: "c-b", model: "x_es_sale_order", domain: [["x_state", "=", "completed"]], title: "فواتير البيع المكتملة", sub: deltaHtml(m.salesDelta, fmtNum(m.salesCount) + " فاتورة مكتملة") }) +
-                    this._kpiCard({ lbl: "الربح التقديري*", val: fmtMoney(m.estProfit), cls: m.estProfit >= 0 ? "c-g" : "c-r", model: "x_es_sale_order", domain: [["x_state", "=", "completed"]], title: "المبيعات المكتملة", sub: '<span>هامش ' + m.profitMargin.toFixed(1) + '%</span><span>AVCO</span>' }) +
-                    this._kpiCard({ lbl: "المحصّل الفعلي", val: fmtMoney(m.totalSalesPaid), cls: "c-g", model: "x_es_sale_order", domain: [["x_payment_state", "in", ["paid", "partial"]]], title: "الفواتير المحصلة", sub: '<span>نسبة التحصيل ' + m.collectionPct.toFixed(0) + '%</span>' }) +
-                    this._kpiCard({ lbl: "مستحقات العملاء", val: fmtMoney(m.totalSalesDue), cls: m.totalSalesDue > 0 ? "c-a" : "c-g", model: "x_es_sale_order", domain: [["x_amount_due", ">", 0], ["x_state", "=", "completed"]], title: "ذمم العملاء المدينة", sub: '<span>' + m.topDebtors.length + ' عميل متبقي عليه</span>' }) +
+                    this._kpiCard({ lbl: profitLbl, val: fmtMoney(m.estProfit), cls: m.estProfit >= 0 ? "c-g" : "c-r", model: "x_es_sale_order", domain: [["x_state", "=", "completed"]], title: "المبيعات والأرباح", sub: '<span>هامش ' + m.profitMargin.toFixed(1) + '%</span><span>' + profitTag + '</span>' }) +
+                    this._kpiCard({ lbl: "صافي السيولة النقدية", val: fmtMoney(m.netCashFlow), cls: m.netCashFlow >= 0 ? "c-g" : "c-a", model: "x_es_sale_order", domain: [["x_payment_state", "in", ["paid", "partial"]]], title: "المحصّل الفعلي", sub: '<span>محصل ' + fmtMoney(m.totalSalesPaid) + '</span><span>تحصيل ' + m.collectionPct.toFixed(0) + '%</span>' }) +
+                    this._kpiCard({ lbl: "مستحقات العملاء", val: fmtMoney(m.totalSalesDue), cls: m.totalSalesDue > 0 ? "c-a" : "c-g", model: "x_es_sale_order", domain: [["x_amount_due", ">", 0], ["x_state", "=", "completed"]], title: "ذمم العملاء المدينة", sub: '<span>' + m.topDebtors.length + ' عميل متأخر</span>' }) +
                     this._kpiCard({ lbl: "قيمة المخزون (AVCO)", val: fmtMoney(m.invCostValue), cls: "c-p", model: "x_es_stock_line", title: "أرصدة المخزون", sub: '<span>' + fmtNum(m.totalUnits) + ' وحدة · ' + m.locCount + ' مواقع</span>' }) +
                     this._kpiCard({ lbl: "مستحقات الموردين", val: fmtMoney(m.totalPurDue), cls: m.totalPurDue > 0 ? "c-rose" : "c-g", model: "x_es_purchase_order", domain: [["x_amount_due", ">", 0], ["x_state", "=", "confirmed"]], title: "ذمم الموردين الدائنة", sub: '<span>الهالك: ' + fmtMoney(m.damagedCost) + '</span>' }) +
                     '</div>';
 
                 var alerts = "";
-                m.outOfStock.slice(0, 4).forEach(function (p) {
+                if (m.aging.b30_plus.amount > 0) {
+                    var cut30 = toOdooUtc(new Date(Date.now() - 30 * 86400000));
+                    var dom30 = JSON.stringify([["x_state", "=", "completed"], ["x_amount_due", ">", 0], ["x_date", "<", cut30]]);
+                    alerts += '<div class="es-alert-row crit" data-act="x_es_sale_order" data-domain=\'' + esc(dom30) + '\' data-title="ديون عملاء متأخرة أكثر من 30 يوم">' +
+                        '<div><strong>⏰ ديون متأخرة (+30 يوم)</strong><div style="font-size:10.5px;color:var(--es-tx2);">' + m.aging.b30_plus.count + ' فاتورة متأخرة تحتاج متابعة عاجلة</div></div>' +
+                        '<span class="es-badge b-r">' + fmtMoney(m.aging.b30_plus.amount) + '</span></div>';
+                }
+                m.outOfStock.slice(0, 3).forEach(function (p) {
                     alerts += '<div class="es-alert-row crit" data-act="x_es_product" data-id="' + p.id + '" data-title="' + esc(p.name) + '">' +
                         '<div><strong>⛔ نافد: ' + esc(p.name) + '</strong><div style="font-size:10.5px;color:var(--es-tx2);">كود: ' + esc(p.code) + '</div></div>' +
                         '<span class="es-badge b-r">0 متاح</span></div>';
                 });
                 m.lowStock.slice(0, 3).forEach(function (p) {
                     alerts += '<div class="es-alert-row warn" data-act="x_es_product" data-id="' + p.id + '" data-title="' + esc(p.name) + '">' +
-                        '<div><strong>⚠ رصيد منخفض: ' + esc(p.name) + '</strong><div style="font-size:10.5px;color:var(--es-tx2);">كود: ' + esc(p.code) + '</div></div>' +
+                        '<div><strong>⚠ رصيد منخفض: ' + esc(p.name) + '</strong><div style="font-size:10.5px;color:var(--es-tx2);">الحد الأدنى: ' + fmtNum(p.minQty) + '</div></div>' +
                         '<span class="es-badge b-a">' + fmtNum(p.qty) + ' قطعة</span></div>';
                 });
                 if (m.draftSalesCount > 0) {
@@ -1455,6 +1631,10 @@ def get_executive_dashboard_js() -> str:
                         '<td class="c-g" style="font-family:var(--es-mono);">' + fmtMoney(c.paid) + '</td></tr>';
                 }).join("") || '<tr><td colspan="4" style="color:var(--es-tx2);text-align:center;">لا توجد بيانات كاشيرين</td></tr>';
 
+                var footNote = m.hasFrozenLines
+                    ? "✓ الأرباح محسوبة بتكلفة الوحدة المحفوظة تلقائياً لحظة إتمام كل فاتورة (تكلفة تاريخية ثابتة). صافي السيولة = المحصّل من المبيعات − المدفوع للموردين."
+                    : "* ملحوظة: «الربح التقديري» يُحتسب مقارنة بمتوسط التكلفة الحالي (AVCO) على البطاقة.";
+
                 return '<div class="es-sec">المؤشرات التنفيذية الموحّدة — ' + esc(m.locName) + ' (' + esc(m.bounds.label) + ')</div>' +
                     kpis +
                     '<div class="es-g32">' +
@@ -1463,10 +1643,10 @@ def get_executive_dashboard_js() -> str:
                     '</div>' +
                     '<div class="es-g3">' +
                     '<div class="es-card"><div class="es-card-head"><div class="es-card-title">🚨 تنبيهات إدارية عاجلة</div><div class="es-card-sub">اضغط للفتح</div></div>' + alerts + '</div>' +
-                    '<div class="es-card"><div class="es-card-head"><div class="es-card-title">🏆 أعلى الأصناف مبيعاً وربحية</div></div><div class="es-tbl-wrap"><table class="es-tbl"><thead><tr><th>المنتج</th><th>الكمية</th><th>المبيعات</th><th>الربح*</th></tr></thead><tbody>' + topProdsRows + '</tbody></table></div></div>' +
+                    '<div class="es-card"><div class="es-card-head"><div class="es-card-title">🏆 أعلى الأصناف مبيعاً وربحية</div></div><div class="es-tbl-wrap"><table class="es-tbl"><thead><tr><th>المنتج</th><th>الكمية</th><th>المبيعات</th><th>الربح</th></tr></thead><tbody>' + topProdsRows + '</tbody></table></div></div>' +
                     '<div class="es-card"><div class="es-card-head"><div class="es-card-title">👤 أداء الكاشيرين والبائعين</div></div><div class="es-tbl-wrap"><table class="es-tbl"><thead><tr><th>الموظف</th><th>الفواتير</th><th>المبيعات</th><th>المحصّل</th></tr></thead><tbody>' + cashierRows + '</tbody></table></div></div>' +
                     '</div>' +
-                    '<div class="es-footnote">* ملحوظة: «الربح التقديري» يُحتسب مقارنة بمتوسط التكلفة الحالي (AVCO) على البطاقة، ولأغراض الدقة التاريخية الكاملة لاحقاً يمكن حفظ تكلفة الوحدة لحظة إتمام الفاتورة.</div>';
+                    '<div class="es-footnote">' + esc(footNote) + '</div>';
             }
 
             _renderSales(m) {
@@ -1478,6 +1658,40 @@ def get_executive_dashboard_js() -> str:
                     this._kpiCard({ lbl: "الذمم المدينة (المتبقي)", val: fmtMoney(m.totalSalesDue), cls: m.totalSalesDue > 0 ? "c-a" : "c-g", model: "x_es_sale_order", domain: [["x_amount_due", ">", 0], ["x_state", "=", "completed"]], title: "متأخرات العملاء", sub: '<span>' + m.topDebtors.length + ' عميل</span>' }) +
                     this._kpiCard({ lbl: "الفواتير الملغاة", val: fmtNum(m.cancelledCount), cls: m.cancelledCount > 0 ? "c-r" : "c-g", model: "x_es_sale_order", domain: [["x_state", "=", "cancelled"]], title: "الفواتير الملغاة", sub: '<span>رقابة الكاشير</span>' }) +
                     '</div>';
+
+                var nowMs = Date.now();
+                var d15 = toOdooUtc(new Date(nowMs - 15 * 86400000));
+                var d30 = toOdooUtc(new Date(nowMs - 30 * 86400000));
+                var dom0_15 = JSON.stringify([["x_state", "=", "completed"], ["x_amount_due", ">", 0], ["x_date", ">=", d15]]);
+                var dom16_30 = JSON.stringify([["x_state", "=", "completed"], ["x_amount_due", ">", 0], ["x_date", "<", d15], ["x_date", ">=", d30]]);
+                var dom30_plus = JSON.stringify([["x_state", "=", "completed"], ["x_amount_due", ">", 0], ["x_date", "<", d30]]);
+
+                var agingCard = '<div class="es-card"><div class="es-card-head"><div class="es-card-title">⏳ تقادم ذمم العملاء (Aging)</div><div class="es-card-sub">اضغط لفتح الفواتير</div></div>' +
+                    '<div class="es-aging-grid">' +
+                    '<div class="es-aging-box ok" data-act="x_es_sale_order" data-domain=\'' + esc(dom0_15) + '\' data-title="مستحقات 0-15 يوم">' +
+                    '<div class="es-aging-lbl">0–15 يوم (طبيعي)</div><div class="es-aging-val c-g">' + fmtMoney(m.aging.b0_15.amount) + '</div><div class="es-aging-cnt">' + m.aging.b0_15.count + ' فاتورة</div></div>' +
+                    '<div class="es-aging-box warn" data-act="x_es_sale_order" data-domain=\'' + esc(dom16_30) + '\' data-title="مستحقات 16-30 يوم">' +
+                    '<div class="es-aging-lbl">16–30 يوم (متابعة)</div><div class="es-aging-val c-a">' + fmtMoney(m.aging.b16_30.amount) + '</div><div class="es-aging-cnt">' + m.aging.b16_30.count + ' فاتورة</div></div>' +
+                    '<div class="es-aging-box crit" data-act="x_es_sale_order" data-domain=\'' + esc(dom30_plus) + '\' data-title="مستحقات +30 يوم">' +
+                    '<div class="es-aging-lbl">+30 يوم (حرج)</div><div class="es-aging-val c-r">' + fmtMoney(m.aging.b30_plus.amount) + '</div><div class="es-aging-cnt">' + m.aging.b30_plus.count + ' فاتورة</div></div>' +
+                    '</div></div>';
+
+                var ph = m.payHealth;
+                var phTot = (ph.paid.amount + ph.partial.amount + ph.not_paid.amount) || 1;
+                var pPaid = (ph.paid.amount / phTot) * 100;
+                var pPart = (ph.partial.amount / phTot) * 100;
+                var pUnpaid = (ph.not_paid.amount / phTot) * 100;
+                var payHealthCard = '<div class="es-card"><div class="es-card-head"><div class="es-card-title">💳 صحة السداد (مسدد مقابل آجل)</div><div class="es-card-sub">' + fmtNum(m.salesCount) + ' فاتورة</div></div>' +
+                    '<div class="es-health-bar">' +
+                    '<div class="es-health-seg" style="width:' + pPaid.toFixed(1) + '%;background:var(--es-green);" title="مسدد بالكامل"></div>' +
+                    '<div class="es-health-seg" style="width:' + pPart.toFixed(1) + '%;background:var(--es-amber);" title="سداد جزئي"></div>' +
+                    '<div class="es-health-seg" style="width:' + pUnpaid.toFixed(1) + '%;background:var(--es-red);" title="آجل / غير مسدد"></div>' +
+                    '</div>' +
+                    '<div class="es-health-legend">' +
+                    '<div class="es-hl-item"><div class="es-hl-top"><span class="es-hl-dot" style="background:var(--es-green);"></span>مسدد (' + pPaid.toFixed(0) + '%)</div><div class="es-hl-val c-g">' + fmtMoney(ph.paid.amount) + '</div><div class="es-aging-cnt">' + ph.paid.count + ' فاتورة</div></div>' +
+                    '<div class="es-hl-item"><div class="es-hl-top"><span class="es-hl-dot" style="background:var(--es-amber);"></span>جزئي (' + pPart.toFixed(0) + '%)</div><div class="es-hl-val c-a">' + fmtMoney(ph.partial.amount) + '</div><div class="es-aging-cnt">' + ph.partial.count + ' فاتورة</div></div>' +
+                    '<div class="es-hl-item"><div class="es-hl-top"><span class="es-hl-dot" style="background:var(--es-red);"></span>غير مسدد (' + pUnpaid.toFixed(0) + '%)</div><div class="es-hl-val c-r">' + fmtMoney(ph.not_paid.amount) + '</div><div class="es-aging-cnt">' + ph.not_paid.count + ' فاتورة</div></div>' +
+                    '</div></div>';
 
                 var debtorRows = m.topDebtors.slice(0, 8).map(function (c) {
                     return '<tr data-act="x_es_partner" data-id="' + c.id + '" data-title="' + esc(c.name) + '">' +
@@ -1499,13 +1713,14 @@ def get_executive_dashboard_js() -> str:
 
                 return '<div class="es-sec">تحليل المبيعات ونقطة البيع والعملاء — ' + esc(m.locName) + '</div>' +
                     kpis +
+                    '<div class="es-g2">' + agingCard + payHealthCard + '</div>' +
                     '<div class="es-g2">' +
                     '<div class="es-card"><div class="es-card-head"><div class="es-card-title">📊 المبيعات حسب الفئة</div></div><div class="es-chart-box" id="es_chart_box_sales_cat"><canvas id="es_chart_sales_cat"></canvas></div></div>' +
                     '<div class="es-card"><div class="es-card-head"><div class="es-card-title">🏷 المبيعات حسب الماركة</div></div><div class="es-chart-box" id="es_chart_box_sales_brand"><canvas id="es_chart_sales_brand"></canvas></div></div>' +
                     '</div>' +
                     '<div class="es-g2">' +
                     '<div class="es-card"><div class="es-card-head"><div class="es-card-title">💳 أعلى العملاء المتبقي عليهم سداد</div><div class="es-card-sub">اضغط لفتح العميل</div></div><div class="es-tbl-wrap"><table class="es-tbl"><thead><tr><th>العميل</th><th>فواتير آجلة</th><th>إجمالي</th><th>المتبقي</th></tr></thead><tbody>' + debtorRows + '</tbody></table></div></div>' +
-                    '<div class="es-card"><div class="es-card-head"><div class="es-card-title">⭐ أكثر 10 منتجات مبيعاً</div></div><div class="es-tbl-wrap"><table class="es-tbl"><thead><tr><th>الصنف</th><th>الكمية</th><th>الإيراد</th><th>الربح التقديري</th></tr></thead><tbody>' + prodRows + '</tbody></table></div></div>' +
+                    '<div class="es-card"><div class="es-card-head"><div class="es-card-title">⭐ أكثر 10 منتجات مبيعاً</div></div><div class="es-tbl-wrap"><table class="es-tbl"><thead><tr><th>الصنف</th><th>الكمية</th><th>الإيراد</th><th>صافي الربح</th></tr></thead><tbody>' + prodRows + '</tbody></table></div></div>' +
                     '</div>';
             }
 
@@ -1516,23 +1731,33 @@ def get_executive_dashboard_js() -> str:
                     this._kpiCard({ lbl: "قيمة المخزون بالتكلفة", val: fmtMoney(m.invCostValue), cls: "c-b", model: "x_es_product", title: "المنتجات والأجهزة", sub: '<span>متوسط التكلفة AVCO</span>' }) +
                     this._kpiCard({ lbl: "القيمة البيعية المتوقعة", val: fmtMoney(m.invSaleValue), cls: "c-p", model: "x_es_product", title: "المنتجات والأجهزة", sub: '<span class="c-g">ربح كامن ' + fmtMoney(potentialProfit) + '</span>' }) +
                     this._kpiCard({ lbl: "أصناف نافدة الآن", val: fmtNum(m.outOfStock.length), cls: m.outOfStock.length > 0 ? "c-r" : "c-g", model: "x_es_product", domain: [["x_total_qty", "<=", 0]], title: "الأصناف النافدة", sub: '<span class="c-r">رصيد يساوي صفر</span>' }) +
-                    this._kpiCard({ lbl: "نفاد وشيك (1-3)", val: fmtNum(m.lowStock.length), cls: m.lowStock.length > 0 ? "c-a" : "c-g", model: "x_es_product", domain: [["x_total_qty", ">", 0], ["x_total_qty", "<=", 3]], title: "أصناف منخفضة الرصيد", sub: '<span>يُنصح بإعادة الطلب</span>' }) +
+                    this._kpiCard({ lbl: "تحت حد إعادة الطلب", val: fmtNum(m.lowStock.length), cls: m.lowStock.length > 0 ? "c-a" : "c-g", model: "x_es_product", domain: [["x_total_qty", ">", 0], ["x_is_low_stock", "=", true]], title: "أصناف تحت حد إعادة الطلب", sub: '<span>حسب حد كل صنف</span>' }) +
                     this._kpiCard({ lbl: "خسارة التوالف (AVCO)", val: fmtMoney(m.damagedCost), cls: m.damagedCost > 0 ? "c-r" : "c-g", model: "x_es_damaged_item", title: "التوالف والعيوب", sub: '<span>' + fmtNum(m.damagedUnits) + ' وحدة هالك</span>' }) +
                     '</div>';
 
                 var alertHtml = "";
                 m.outOfStock.concat(m.lowStock).slice(0, 9).forEach(function (p) {
-                    var pct = p.qty <= 0 ? 4 : Math.min(100, Math.round((p.qty / 6) * 100));
+                    var denom = Math.max(p.minQty || 3, 2) * 2;
+                    var pct = p.qty <= 0 ? 4 : Math.min(100, Math.round((p.qty / denom) * 100));
                     var color = p.qty <= 0 ? "var(--es-red)" : "var(--es-amber)";
                     alertHtml += '<div class="es-stock-row" data-act="x_es_product" data-id="' + p.id + '" data-title="' + esc(p.name) + '">' +
                         '<div class="es-stock-name" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
                         '<div class="es-bar-bg"><div class="es-bar-fill" style="width:' + pct + '%;background:' + color + ';"></div></div>' +
-                        '<div class="es-stock-val" style="color:' + color + ';">' + (p.qty <= 0 ? "نافد (0)" : fmtNum(p.qty) + " متاح") + '</div>' +
+                        '<div class="es-stock-val" style="color:' + color + ';">' + (p.qty <= 0 ? "نافد (0)" : fmtNum(p.qty) + " / " + fmtNum(p.minQty)) + '</div>' +
                         '</div>';
                 });
                 if (!alertHtml) {
-                    alertHtml = '<div style="color:var(--es-green);padding:16px 0;text-align:center;font-weight:700;">✅ كل الأصناف فوق حد الأمان (3 قطع).</div>';
+                    alertHtml = '<div style="color:var(--es-green);padding:16px 0;text-align:center;font-weight:700;">✅ كل الأصناف فوق حد إعادة الطلب.</div>';
                 }
+
+                var reorderRows = m.suggestedPurchases.slice(0, 10).map(function (r) {
+                    return '<tr data-act="x_es_product" data-id="' + r.id + '" data-title="' + esc(r.name) + '">' +
+                        '<td><strong>' + esc(r.name) + '</strong></td>' +
+                        '<td class="' + (r.qty <= 0 ? "c-r" : "c-a") + '" style="font-family:var(--es-mono);font-weight:700;">' + fmtNum(r.qty) + '</td>' +
+                        '<td style="font-family:var(--es-mono);">' + fmtNum(r.minQty) + '</td>' +
+                        '<td><span class="es-badge b-b">+' + fmtNum(r.reqQty) + '</span></td>' +
+                        '<td style="font-family:var(--es-mono);">' + fmtMoney(r.estCost) + '</td></tr>';
+                }).join("") || '<tr><td colspan="5" style="color:var(--es-green);text-align:center;font-weight:700;">✅ لا توجد أصناف تحتاج لإعادة شراء حالياً</td></tr>';
 
                 var transferRows = m.transfersCur.slice(0, 8).map(function (t) {
                     var stBadge = t.x_state === "done" ? '<span class="es-badge b-g">منفذ</span>'
@@ -1550,9 +1775,10 @@ def get_executive_dashboard_js() -> str:
                     '<div class="es-card"><div class="es-card-head"><div class="es-card-title">📦 توزيع قيمة المخزون حسب الفئة</div></div><div class="es-chart-box" id="es_chart_box_inv_cat"><canvas id="es_chart_inv_cat"></canvas></div></div>' +
                     '</div>' +
                     '<div class="es-g2">' +
-                    '<div class="es-card"><div class="es-card-head"><div class="es-card-title">🚨 تنبيهات المخزون الحرجة (نافد / منخفض)</div><div class="es-card-sub">اضغط لفتح المنتج</div></div>' + alertHtml + '</div>' +
-                    '<div class="es-card"><div class="es-card-head"><div class="es-card-title">🔁 أحدث التحويلات المخزنية</div></div><div class="es-tbl-wrap"><table class="es-tbl"><thead><tr><th>المرجع</th><th>المسار (من ← إلى)</th><th>الحالة</th></tr></thead><tbody>' + transferRows + '</tbody></table></div></div>' +
-                    '</div>';
+                    '<div class="es-card"><div class="es-card-head"><div class="es-card-title">🚨 تنبيهات المخزون الحرجة (نافد / تحت الحد)</div><div class="es-card-sub">اضغط لفتح المنتج</div></div>' + alertHtml + '</div>' +
+                    '<div class="es-card"><div class="es-card-head"><div class="es-card-title">🛒 طلبات الشراء المقترحة</div><div class="es-card-sub">مقارنة بحد إعادة الطلب</div></div><div class="es-tbl-wrap"><table class="es-tbl"><thead><tr><th>الصنف</th><th>المتاح</th><th>الحد</th><th>مقترح</th><th>تكلفة تقديرية</th></tr></thead><tbody>' + reorderRows + '</tbody></table></div></div>' +
+                    '</div>' +
+                    '<div class="es-card"><div class="es-card-head"><div class="es-card-title">🔁 أحدث التحويلات المخزنية</div></div><div class="es-tbl-wrap"><table class="es-tbl"><thead><tr><th>المرجع</th><th>المسار (من ← إلى)</th><th>الحالة</th></tr></thead><tbody>' + transferRows + '</tbody></table></div></div>';
             }
 
             _renderPurchases(m) {

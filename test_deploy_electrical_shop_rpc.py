@@ -68,9 +68,10 @@ class MockOdoo20Client:
         "x_es_partner": {f: {} for f in ("id", "x_name", "x_currency_id")},
         "x_es_product_category": {f: {} for f in ("id", "x_name", "x_active")},
         "x_es_product_brand": {f: {} for f in ("id", "x_name", "x_active")},
-        "x_es_product": {f: {} for f in ("id", "x_name", "x_currency_id", "x_category", "x_brand", "x_category_id", "x_brand_id")},
+        "x_es_product": {f: {} for f in ("id", "x_name", "x_currency_id", "x_category", "x_brand", "x_category_id", "x_brand_id", "x_cost_price", "x_min_qty", "x_is_low_stock")},
         "x_es_purchase_order": {f: {} for f in ("id", "x_name", "x_currency_id")},
-        "x_es_sale_order": {f: {} for f in ("id", "x_name", "x_currency_id")},
+        "x_es_sale_order": {f: {} for f in ("id", "x_name", "x_currency_id", "x_state", "x_total_profit", "x_profit_margin")},
+        "x_es_sale_line": {f: {} for f in ("id", "x_order_id", "x_product_id", "x_unit_cost", "x_profit")},
     }
 
     VALID_OPERATIONS = {"crud", "cru", "crd", "cud", "rud", "cr", "cu", "cd", "ru", "rd", "ud", "c", "r", "u", "d"}
@@ -357,13 +358,20 @@ class TestElectricalShopRPC(unittest.TestCase):
                     f"Duplicate top-level fields in {v['name']}: {top_fields}",
                 )
 
-            # Sale cancel & reset draft buttons must be restricted to manager group
+            # Sale cancel, reset draft, total_profit, and profit_margin must be restricted to manager group
             if v["name"] == "x_es_sale_order.form":
                 cancel_id = str(dummy_btns["sale_cancel"])
                 reset_id = str(dummy_btns["sale_reset_draft"])
                 btns_by_name = {b.attrib.get("name"): b for b in root.iter("button")}
                 self.assertEqual(btns_by_name[cancel_id].attrib.get("groups"), "x_electrical_shop.group_es_manager")
                 self.assertEqual(btns_by_name[reset_id].attrib.get("groups"), "x_electrical_shop.group_es_manager")
+                flds_by_name = {el.attrib.get("name"): el for el in root.iter("field")}
+                self.assertEqual(flds_by_name["x_total_profit"].attrib.get("groups"), "x_electrical_shop.group_es_manager")
+                self.assertEqual(flds_by_name["x_profit_margin"].attrib.get("groups"), "x_electrical_shop.group_es_manager")
+            if v["name"] == "x_es_product.form":
+                flds_by_name = {el.attrib.get("name"): el for el in root.iter("field")}
+                self.assertIn("x_min_qty", flds_by_name)
+                self.assertIn("x_is_low_stock", flds_by_name)
 
         # Window actions must show all sales/purchases/transfers by default (not draft-only), enable kanban/pivot/graph, and include location search
         search_map = {v["model"]: idx + 1 for idx, v in enumerate(views) if v["type"] == "search"}
@@ -599,6 +607,20 @@ class TestElectricalShopRPC(unittest.TestCase):
         with self.assertRaises(FakeUserError):
             run_code(autos["[ES] Validate Unique Product Per Location Stock Line"], env_cashier, records=[FakeRecord(id=1, x_qty=-1.0, x_product_id=None, x_location_id=None)])
 
+        # 7) sale_complete freezes line x_unit_cost before leaving draft and keeps it immutable after AVCO changes
+        prod3 = FakeRecord(id=11, x_name="شاشة LG", x_total_qty=5.0, x_cost_price=8000.0, x_sale_price=10000.0)
+        stock_model3 = FakeStockModel([FakeRecord(x_product_id=11, x_location_id=1, x_qty=5.0)])
+        sale_line3 = FakeRecord(x_product_id=prod3, x_qty=1.0, x_unit_price=10000.0, x_unit_cost=0.0)
+        draft_sale3 = FakeRecord(id=7, x_name="POS-2026-00099", x_state="draft", x_selling_location_id=loc, x_line_ids=[sale_line3])
+        env_sale3 = FakeEnv({"x_es_stock_line": stock_model3}, FakeUser("Cashier", {"x_electrical_shop.group_es_user"}))
+        run_code(actions["sale_complete"], env_sale3, records=[draft_sale3])
+        self.assertEqual(draft_sale3.x_state, "completed")
+        self.assertEqual(sale_line3.x_unit_cost, 8000.0)
+        self.assertEqual(stock_model3.lines[0].x_qty, 4.0)
+        # Future AVCO price rise does NOT overwrite historical frozen unit_cost
+        prod3.x_cost_price = 9500.0
+        self.assertEqual(sale_line3.x_unit_cost, 8000.0)
+
     def test_end_to_end_deploy_verify_idempotency_and_cleanup(self):
         mock = MockOdoo20Client()
         deployer = mod.ElectricalShopDeployer(client=mock, logger=lambda *_args, **_kw: None)
@@ -608,7 +630,7 @@ class TestElectricalShopRPC(unittest.TestCase):
         self.assertEqual(summary["sequences"], 5)
         self.assertEqual(summary["acls"], 32)
         self.assertEqual(len(mock.tables["ir.access"]), 32)
-        self.assertEqual(len(mock.defaults), 33)
+        self.assertEqual(len(mock.defaults), 35)
         # Verify stock_line ACL is read-only for Cashier (user) and full CRUD for Manager
         stock_model_id = deployer.model_ids["x_es_stock_line"]
         stock_acls = {a["group_id"]: a["operation"] for a in mock.tables["ir.access"].values() if a["model_id"] == stock_model_id}

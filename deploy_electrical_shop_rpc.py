@@ -598,6 +598,10 @@ for record in self:
     else:
         record['x_available_qty'] = 0.0
 """,
+        ("x_es_product", "x_is_low_stock"): """
+for record in self:
+    record['x_is_low_stock'] = (record.x_total_qty or 0.0) <= (record.x_min_qty or 0.0)
+""",
         ("x_es_purchase_line", "x_subtotal"): """
 for record in self:
     record['x_subtotal'] = round((record.x_qty or 0.0) * (record.x_unit_price or 0.0), 2)
@@ -627,6 +631,12 @@ for record in self:
         ("x_es_sale_line", "x_subtotal"): """
 for record in self:
     record['x_subtotal'] = round((record.x_qty or 0.0) * (record.x_unit_price or 0.0), 2)
+""",
+        ("x_es_sale_line", "x_profit"): """
+for record in self:
+    rev = round((record.x_qty or 0.0) * (record.x_unit_price or 0.0), 2)
+    cost = round((record.x_qty or 0.0) * (record.x_unit_cost or 0.0), 2)
+    record['x_profit'] = round(rev - cost, 2)
 """,
         ("x_es_sale_line", "x_available_qty"): """
 for record in self:
@@ -660,6 +670,22 @@ for record in self:
         record['x_payment_state'] = 'paid'
     else:
         record['x_payment_state'] = 'partial'
+""",
+        ("x_es_sale_order", "x_total_profit"): """
+for record in self:
+    if record.x_state == 'cancelled':
+        record['x_total_profit'] = 0.0
+    else:
+        record['x_total_profit'] = round(sum(record.x_line_ids.mapped('x_profit')), 2)
+""",
+        ("x_es_sale_order", "x_profit_margin"): """
+for record in self:
+    total = round(record.x_total_amount or 0.0, 2)
+    profit = round(record.x_total_profit or 0.0, 2)
+    if total > 0.0 and record.x_state != 'cancelled':
+        record['x_profit_margin'] = round((profit / total) * 100.0, 2)
+    else:
+        record['x_profit_margin'] = 0.0
 """,
         ("x_es_payment_wizard", "x_currency_id"): """
 for record in self:
@@ -898,6 +924,8 @@ def get_field_definitions() -> List[Dict[str, Any]]:
         {"model": "x_es_product", "name": "x_currency_id", "field_description": "العملة", "ttype": "many2one", "relation": "res.currency", "on_delete": "set null"},
         {"model": "x_es_product", "name": "x_cost_price", "field_description": "سعر التكلفة", "ttype": "float", "tracking": 1, "help": "سعر التكلفة (يتم تحديثه تلقائياً بطريقة المتوسط المرجح AVCO عند الشراء)."},
         {"model": "x_es_product", "name": "x_sale_price", "field_description": "سعر البيع", "ttype": "float", "tracking": 1},
+        {"model": "x_es_product", "name": "x_min_qty", "field_description": "حد إعادة الطلب", "ttype": "float", "default": 3.0, "tracking": 1, "help": "الحد الأدنى للمخزون الذي يظهر بعده تنبيه إعادة الطلب."},
+        {"model": "x_es_product", "name": "x_is_low_stock", "field_description": "تحت حد الطلب", "ttype": "boolean", "readonly": True, "store": True},
         {"model": "x_es_product", "name": "x_total_qty", "field_description": "إجمالي الكمية", "ttype": "float", "readonly": True, "store": True},
 
         # ---- x_es_stock_line ----
@@ -973,13 +1001,17 @@ def get_field_definitions() -> List[Dict[str, Any]]:
         {"model": "x_es_sale_order", "name": "x_total_amount", "field_description": "الإجمالي", "ttype": "float", "readonly": True, "store": True, "tracking": 1},
         {"model": "x_es_sale_order", "name": "x_amount_due", "field_description": "المتبقي", "ttype": "float", "readonly": True, "store": True, "tracking": 1},
         {"model": "x_es_sale_order", "name": "x_payment_state", "field_description": "حالة السداد", "ttype": "selection", "selection": [("not_paid", "غير مدفوع"), ("partial", "مدفوع جزئياً"), ("paid", "مدفوع بالكامل")], "readonly": True, "store": True, "tracking": 1},
+        {"model": "x_es_sale_order", "name": "x_total_profit", "field_description": "صافي الربح", "ttype": "float", "readonly": True, "store": True},
+        {"model": "x_es_sale_order", "name": "x_profit_margin", "field_description": "هامش الربح (%)", "ttype": "float", "readonly": True, "store": True},
 
         # ---- x_es_sale_line ----
         {"model": "x_es_sale_line", "name": "x_order_id", "field_description": "الفاتورة", "ttype": "many2one", "relation": "x_es_sale_order", "required": True, "on_delete": "cascade"},
         {"model": "x_es_sale_line", "name": "x_product_id", "field_description": "المنتج", "ttype": "many2one", "relation": "x_es_product", "required": True, "on_delete": "restrict"},
         {"model": "x_es_sale_line", "name": "x_qty", "field_description": "الكمية", "ttype": "float", "required": True, "default": 1.0},
         {"model": "x_es_sale_line", "name": "x_unit_price", "field_description": "سعر البيع للوحدة", "ttype": "float", "required": True, "default": 0.0},
+        {"model": "x_es_sale_line", "name": "x_unit_cost", "field_description": "تكلفة الوحدة (ثابتة)", "ttype": "float", "readonly": True, "default": 0.0, "help": "متوسط التكلفة المحفوظ تلقائياً لحظة إتمام الفاتورة."},
         {"model": "x_es_sale_line", "name": "x_subtotal", "field_description": "الإجمالي الفرعي", "ttype": "float", "readonly": True, "store": True, "depends": "x_qty,x_unit_price", "compute": c("x_es_sale_line", "x_subtotal")},
+        {"model": "x_es_sale_line", "name": "x_profit", "field_description": "الربح", "ttype": "float", "readonly": True, "store": True, "depends": "x_qty,x_unit_price,x_unit_cost", "compute": c("x_es_sale_line", "x_profit")},
         {"model": "x_es_sale_line", "name": "x_available_qty", "field_description": "المتوفر بالفرع", "ttype": "float", "readonly": True, "store": False, "depends": "x_product_id,x_order_id.x_selling_location_id", "compute": c("x_es_sale_line", "x_available_qty")},
 
         # ---- x_es_payment_wizard ----
@@ -1030,12 +1062,15 @@ def get_field_definitions() -> List[Dict[str, Any]]:
     # Pass 4: Deferred compute/depends for fields that depend on One2many fields
     deferred_computes: List[Dict[str, Any]] = [
         {"model": "x_es_product", "name": "x_total_qty", "depends": "x_stock_line_ids,x_stock_line_ids.x_qty", "compute": c("x_es_product", "x_total_qty"), "store": True},
+        {"model": "x_es_product", "name": "x_is_low_stock", "depends": "x_total_qty,x_min_qty", "compute": c("x_es_product", "x_is_low_stock"), "store": True},
         {"model": "x_es_purchase_order", "name": "x_total_amount", "depends": "x_line_ids,x_line_ids.x_subtotal", "compute": c("x_es_purchase_order", "x_total_amount"), "store": True},
         {"model": "x_es_purchase_order", "name": "x_amount_due", "depends": "x_line_ids,x_line_ids.x_subtotal,x_amount_paid", "compute": c("x_es_purchase_order", "x_amount_due"), "store": True},
         {"model": "x_es_purchase_order", "name": "x_payment_state", "depends": "x_total_amount,x_amount_paid,x_state", "compute": c("x_es_purchase_order", "x_payment_state"), "store": True},
         {"model": "x_es_sale_order", "name": "x_total_amount", "depends": "x_line_ids,x_line_ids.x_subtotal", "compute": c("x_es_sale_order", "x_total_amount"), "store": True},
         {"model": "x_es_sale_order", "name": "x_amount_due", "depends": "x_line_ids,x_line_ids.x_subtotal,x_amount_paid", "compute": c("x_es_sale_order", "x_amount_due"), "store": True},
         {"model": "x_es_sale_order", "name": "x_payment_state", "depends": "x_total_amount,x_amount_paid,x_state", "compute": c("x_es_sale_order", "x_payment_state"), "store": True},
+        {"model": "x_es_sale_order", "name": "x_total_profit", "depends": "x_line_ids,x_line_ids.x_profit,x_state", "compute": c("x_es_sale_order", "x_total_profit"), "store": True},
+        {"model": "x_es_sale_order", "name": "x_profit_margin", "depends": "x_total_amount,x_total_profit,x_state", "compute": c("x_es_sale_order", "x_profit_margin"), "store": True},
         {"model": "x_es_partner", "name": "x_total_sales", "depends": "x_sale_order_ids,x_sale_order_ids.x_total_amount,x_sale_order_ids.x_state", "compute": c("x_es_partner", "x_total_sales"), "store": True},
         {"model": "x_es_partner", "name": "x_total_sales_paid", "depends": "x_sale_order_ids,x_sale_order_ids.x_amount_paid,x_sale_order_ids.x_state", "compute": c("x_es_partner", "x_total_sales_paid"), "store": True},
         {"model": "x_es_partner", "name": "x_total_sales_due", "depends": "x_sale_order_ids,x_sale_order_ids.x_amount_due,x_sale_order_ids.x_state", "compute": c("x_es_partner", "x_total_sales_due"), "store": True},
@@ -1759,6 +1794,10 @@ for order in records:
         stock_line, avail = stock_map[pid]
         stock_line.write({'x_qty': avail - req_qty})
 
+    # Freeze AVCO cost on each sale line before transitioning out of draft
+    for line in order.x_line_ids:
+        line.write({'x_unit_cost': round(line.x_product_id.x_cost_price or 0.0, 2)})
+
     order.write({
         'x_state': 'completed',
         'x_completed_date': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
@@ -2274,6 +2313,8 @@ for rec in records:
         raise UserError('سعر البيع لا يمكن أن يكون سالباً.')
     if (rec.x_cost_price or 0.0) < 0:
         raise UserError('سعر التكلفة لا يمكن أن يكون سالباً.')
+    if (rec.x_min_qty or 0.0) < 0:
+        raise UserError('حد إعادة الطلب لا يمكن أن يكون سالباً.')
 """.strip(),
         },
         {
@@ -2804,6 +2845,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             "type": "list",
             "arch": """<list class="text-center">
     <field name="x_currency_id" column_invisible="1"/>
+    <field name="x_is_low_stock" column_invisible="1"/>
     <field name="x_code" string="الكود" decoration-bf="1"/>
     <field name="x_name" string="اسم المنتج"/>
     <field name="x_barcode" string="الباركود" optional="show"/>
@@ -2811,10 +2853,11 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <field name="x_category_id" string="الفئة" optional="show"/>
     <field name="x_cost_price" string="سعر التكلفة (AVCO)" widget="monetary" options="{'currency_field': 'x_currency_id'}" optional="show"/>
     <field name="x_sale_price" string="سعر البيع" widget="monetary" options="{'currency_field': 'x_currency_id'}"/>
+    <field name="x_min_qty" string="حد الطلب" optional="hide"/>
     <field name="x_total_qty" string="إجمالي المخزون" sum="إجمالي الوحدات"
-        decoration-danger="x_total_qty == 0"
-        decoration-warning="x_total_qty &gt; 0 and x_total_qty &lt; 5"
-        decoration-success="x_total_qty &gt;= 5"/>
+        decoration-danger="x_total_qty &lt;= 0"
+        decoration-warning="x_total_qty &gt; 0 and x_is_low_stock"
+        decoration-success="not x_is_low_stock"/>
     <field name="x_priority" widget="priority" string="تصنيف"/>
 </list>""",
         },
@@ -2878,6 +2921,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     </header>
     <sheet>
         <field name="x_currency_id" invisible="1"/>
+        <field name="x_is_low_stock" invisible="1"/>
         <widget name="web_ribbon" title="مؤرشف" bg_color="bg-danger" invisible="x_active"/>
         <field name="x_image" widget="image" class="oe_avatar" options="{{'preview_image': 'x_image', 'size': [90,90]}}"/>
         <div class="oe_title">
@@ -2899,10 +2943,11 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
             <group string="الأسعار والمخزون">
                 <field name="x_cost_price" string="سعر التكلفة (AVCO)" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"/>
                 <field name="x_sale_price" string="سعر البيع للجمهور" widget="monetary" options="{{'currency_field': 'x_currency_id'}}"/>
+                <field name="x_min_qty" string="حد إعادة الطلب (الحد الأدنى)"/>
                 <field name="x_total_qty" string="إجمالي الرصيد (كل الفروع والمخازن)" readonly="1"
-                    decoration-danger="x_total_qty == 0"
-                    decoration-warning="x_total_qty &gt; 0 and x_total_qty &lt; 5"
-                    decoration-success="x_total_qty &gt;= 5"
+                    decoration-danger="x_total_qty &lt;= 0"
+                    decoration-warning="x_total_qty &gt; 0 and x_is_low_stock"
+                    decoration-success="not x_is_low_stock"
                     class="fw-bold"/>
             </group>
         </group>
@@ -2938,7 +2983,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <field name="x_category_id" string="الفئة"/>
     <separator/>
     <filter name="filter_out_of_stock" string="نفدت الكمية" domain="[('x_total_qty','=',0)]"/>
-    <filter name="filter_low_stock" string="كمية منخفضة (أقل من 5)" domain="[('x_total_qty','&gt;',0),('x_total_qty','&lt;',5)]"/>
+    <filter name="filter_low_stock" string="تحت حد إعادة الطلب" domain="[('x_total_qty','&gt;',0),('x_is_low_stock','=',True)]"/>
     <filter name="filter_favorite" string="مميز" domain="[('x_priority','=','1')]"/>
     <separator/>
     <filter name="filter_active" string="نشط" domain="[('x_active','=',True)]"/>
@@ -3523,6 +3568,7 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
     <field name="x_selling_location_id" type="row"/>
     <field name="x_state" type="col"/>
     <field name="x_total_amount" type="measure"/>
+    <field name="x_total_profit" type="measure"/>
     <field name="x_amount_paid" type="measure"/>
     <field name="x_amount_due" type="measure"/>
 </pivot>""",
@@ -3616,6 +3662,12 @@ def get_view_definitions(btn: Dict[str, int]) -> List[Dict[str, Any]]:
                         decoration-danger="x_amount_due &gt; 0"
                         decoration-success="x_amount_due == 0"
                         class="oe_subtotal_footer_separator fw-bold"/>
+                    <field name="x_total_profit" string="صافي الربح" widget="monetary" options="{{'currency_field': 'x_currency_id'}}" readonly="1"
+                        groups="x_electrical_shop.group_es_manager"
+                        invisible="x_state != 'completed'"/>
+                    <field name="x_profit_margin" string="هامش الربح (%)" readonly="1"
+                        groups="x_electrical_shop.group_es_manager"
+                        invisible="x_state != 'completed'"/>
                 </group>
             </page>
             <page string="معلومات إضافية" name="other_info">
@@ -4357,6 +4409,72 @@ class ElectricalShopDeployer:
             )
         return migrated
 
+    def ensure_profit_and_min_qty_backfill(self) -> Dict[str, int]:
+        """Backfill x_min_qty=3.0 on existing products (first rollout) and freeze x_unit_cost on completed sale lines."""
+        res = {"products_min_qty": 0, "sale_lines_cost": 0}
+        try:
+            products = self.client.search_read(
+                "x_es_product", [], fields=["id", "x_min_qty", "x_cost_price"]
+            )
+        except OdooAPIError:
+            return res
+
+        prod_cost_map: Dict[int, float] = {}
+        all_ids: List[int] = []
+        for p in products:
+            pid = int(p["id"])
+            all_ids.append(pid)
+            prod_cost_map[pid] = float(p.get("x_cost_price") or 0.0)
+
+        # Backfill x_min_qty=3.0 only if all products currently sit at 0/unset (prevents overwriting explicit 0s later)
+        if all_ids and all(float(p.get("x_min_qty") or 0.0) == 0.0 for p in products):
+            self.client.write("x_es_product", all_ids, {"x_min_qty": 3.0})
+            res["products_min_qty"] = len(all_ids)
+
+        try:
+            comp_orders = self.client.search("x_es_sale_order", [["x_state", "=", "completed"]])
+            if not comp_orders:
+                return res
+            lines = self.client.search_read(
+                "x_es_sale_line",
+                [["x_order_id", "in", comp_orders]],
+                fields=["id", "x_product_id", "x_unit_cost"],
+            )
+        except OdooAPIError:
+            return res
+
+        to_update: List[Tuple[int, float]] = []
+        for ln in lines:
+            cur_cost = float(ln.get("x_unit_cost") or 0.0)
+            if cur_cost <= 0.0:
+                p_ref = ln.get("x_product_id")
+                pid = int(p_ref[0]) if isinstance(p_ref, (list, tuple)) else int(p_ref or 0)
+                p_cost = round(prod_cost_map.get(pid, 0.0), 2)
+                if p_cost > 0.0:
+                    to_update.append((int(ln["id"]), p_cost))
+
+        if to_update:
+            guard_ids = self.client.search(
+                "base.automation",
+                [["name", "in", ["[ES] Guard Sale Line Write When Non-Draft"]], ["active", "=", True]],
+            )
+            if guard_ids:
+                self.client.write("base.automation", guard_ids, {"active": False})
+            try:
+                for lid, p_cost in to_update:
+                    self.client.write("x_es_sale_line", [lid], {"x_unit_cost": p_cost})
+                    res["sale_lines_cost"] += 1
+            finally:
+                if guard_ids:
+                    self.client.write("base.automation", guard_ids, {"active": True})
+
+        if res["products_min_qty"] or res["sale_lines_cost"]:
+            self.log(
+                f"[MIGRATION] Backfilled x_min_qty on {res['products_min_qty']} product(s) "
+                f"and frozen x_unit_cost on {res['sale_lines_cost']} completed sale line(s)."
+            )
+        return res
+
     def restrict_non_es_root_menus(self, es_root_ids: List[int]) -> int:
         """Hide all non-Electrical-Shop root menus from regular users (restrict to base.group_system)."""
         group_system_id = self._resolve_xmlid("base", "group_system")
@@ -4885,13 +5003,29 @@ class ElectricalShopDeployer:
             self.ensure_model(m)
 
         # 2. Fields (Passes 2, 3, 4) & Model Order
+        # Pause on_write guard automations during schema/stored-compute updates so Odoo can recompute existing rows
         self.log("[2/8] Creating/updating fields, relations, and computes...")
-        all_fields = get_field_definitions()
-        for p in (2, 3, 4):
-            for f in all_fields:
-                if f["_pass"] == p:
-                    self.ensure_field(f)
-        self.apply_model_orders()
+        guard_names = [
+            a["name"]
+            for a in get_automation_definitions()
+            if a["name"].startswith("[ES] Guard ") and a.get("trigger") == "on_write"
+        ]
+        write_guard_ids = self.client.search(
+            "base.automation",
+            [["name", "in", guard_names], ["active", "=", True]],
+        )
+        if write_guard_ids:
+            self.client.write("base.automation", write_guard_ids, {"active": False})
+        try:
+            all_fields = get_field_definitions()
+            for p in (2, 3, 4):
+                for f in all_fields:
+                    if f["_pass"] == p:
+                        self.ensure_field(f)
+            self.apply_model_orders()
+        finally:
+            if write_guard_ids:
+                self.client.write("base.automation", write_guard_ids, {"active": True})
 
         # 3. Sequences
         self.log("[3/8] Creating/updating 5 sequences...")
@@ -4920,6 +5054,7 @@ class ElectricalShopDeployer:
             ("x_es_product", "x_code", "New"),
             ("x_es_product", "x_priority", "0"),
             ("x_es_product", "x_active", True),
+            ("x_es_product", "x_min_qty", 3.0),
             ("x_es_stock_line", "x_qty", 0.0),
             ("x_es_stock_transfer", "x_name", "New"),
             ("x_es_stock_transfer", "x_state", "draft"),
@@ -4935,6 +5070,7 @@ class ElectricalShopDeployer:
             ("x_es_sale_order", "x_state", "draft"),
             ("x_es_sale_order", "x_amount_paid", 0.0),
             ("x_es_sale_line", "x_qty", 1.0),
+            ("x_es_sale_line", "x_unit_cost", 0.0),
             ("x_es_payment_wizard", "x_payment_type", "sale"),
             ("x_es_payment_wizard", "x_payment_method", "cash"),
             ("x_es_barcode_label_wizard", "x_qty_to_print", 1),
@@ -4943,6 +5079,7 @@ class ElectricalShopDeployer:
             self.ensure_default(model_name, field_name, val)
         self.ensure_company_currency()
         self.ensure_category_brand_migration()
+        self.ensure_profit_and_min_qty_backfill()
 
         # 5. Paper Formats, QWeb Templates & Reports
         self.log("[5/8] Creating/updating paper formats, QWeb templates, and reports...")
